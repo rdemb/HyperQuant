@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIQ_MIN_N, ScannedPosition, buildLiqMap, isLiqMap, niceStep } from '../liqMap';
+import { LIQ_MIN_N, ScannedPosition, bucketFloor, buildLiqMap, isLiqMap, niceStep } from '../liqMap';
 
 const T = 1_800_000_000_000;
 const pos = (szi: number, liqPx: number | null, ageMin = 1): ScannedPosition => ({ szi, entryPx: 83000, liqPx, scannedAt: T - ageMin * 60_000 });
@@ -10,7 +10,32 @@ describe('niceStep — krok kubełków', () => {
     expect(niceStep(83)).toBe(100);
     expect(niceStep(31)).toBe(25);
     expect(niceStep(9)).toBe(10);
-    expect(niceStep(2600)).toBe(1000);
+    expect(niceStep(2600)).toBe(2500);
+  });
+
+  it('każda dekada: rynek za kilka dolarów ma tę samą rozdzielczość względną co BTC (wcześniej krok najmniej 10 USD)', () => {
+    expect(niceStep(70.443 * 0.001)).toBe(0.05); // SOL: 0,07% ceny, nie 10 USD = 14%
+    expect(niceStep(2.2 * 0.001)).toBe(0.002); // NEAR
+    expect(niceStep(0.0045 * 0.001)).toBe(0.000005); // kPEPE
+    expect(niceStep(3000 * 0.001)).toBe(2.5); // ETH
+    expect(niceStep(0)).toBe(1);
+  });
+
+  it('dolna granica kubełka bez szumu zmiennoprzecinkowego', () => {
+    expect(bucketFloor(82_040, 100)).toBe(82_000);
+    expect(bucketFloor(0.6, 0.2)).toBe(0.6); // 0.6 / 0.2 = 2.9999999999999996
+    expect(bucketFloor(2.1987, 0.002)).toBe(2.198);
+    expect(bucketFloor(70.4, 0.05)).toBe(70.4);
+    expect(bucketFloor(0.0044999, 0.000005)).toBe(0.004495);
+  });
+
+  it('mapa rynku za kilkadziesiąt dolarów (SOL) ma kubełki co 0,05 USD, a nie jeden kubełek na 10 USD', () => {
+    const at = Date.UTC(2026, 10, 28, 19);
+    const positions: ScannedPosition[] = Array.from({ length: 40 }, (_, i) => ({ szi: 10, entryPx: 70, liqPx: 60 + i * 0.25, scannedAt: at }));
+    const m = buildLiqMap(positions, { coin: 'SOL', markPx: 70.443, oiBtc: 1000, asOf: at, addresses: 40 });
+    expect(m.stepUsd).toBe(0.05);
+    expect(m.longs).toHaveLength(40);
+    expect(m.longs.every((b) => Number.isInteger(Math.round(b.px / 0.05 * 1e6) / 1e6) && String(b.px).length <= 6)).toBe(true);
   });
 });
 

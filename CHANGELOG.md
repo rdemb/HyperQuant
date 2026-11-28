@@ -4,6 +4,10 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Mapy likwidacji tańszych rynków w pełnej rozdzielczości (2026-11-28)
+<!-- co-nowego: ukryj -->
+- Krok kubełków mapy likwidacji wybierany był z listy 10–1000 USD ustawionej pod cenę BTC. Mapa SOL (ok. 70 USD) miała przez to kubełki co 10 USD, czyli 14% ceny, i tylko 3 kubełki, a mapa NEAR jeden. Teraz krok to „okrągła” wartość najbliższa 0,1% ceny w dowolnej dekadzie (dla SOL 0,05 USD), a dla BTC bez zmian. Ta sama poprawka dotyczy łączenia kubełków w klastry na wykresie (0,25% ceny). Ceny kubełków są zaokrąglone do kroku, bez szumu zmiennoprzecinkowego.
+
 ### Skaner czyta częściej konta z pozycjami w ETH, SOL i innych rynkach (2026-11-28)
 <!-- co-nowego: grupa=skaner | pl=Mapy likwidacji ETH, SOL i kolejnych rynków bliżej publikacji | en=ETH, SOL and more liquidation maps closer to publishing -->
 - Skaner ma osobną kolejkę odczytów dla rynków giełdy głównej poza BTC. Dotąd harmonogram był ustawiony pod BTC i konto z pozycjami tylko w ETH, SOL czy HYPE wracało do odczytu raz na dobę, więc mapy tych rynków miały 19–27% pokrycia przy progu 30% (diagnoza `liqMapWhy` z 28.11).

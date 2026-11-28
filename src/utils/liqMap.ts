@@ -55,13 +55,30 @@ export interface LiqMap {
   method: string;
 }
 
-const STEPS = [10, 20, 25, 50, 100, 200, 250, 500, 1000];
+/** Mantysy „okrągłych” kroków w każdej dekadzie (dla BTC: 10, 20, 25, 50, 100, 200, 250, 500, 1000). */
+const STEP_MANTISSAS = [1, 2, 2.5, 5];
 
-/** „Okrągły” krok kubełków najbliższy (w skali log) zadanej wartości, np. 0.1% ceny. */
+/**
+ * „Okrągły” krok kubełków najbliższy (w skali log) zadanej wartości, np. 0,1% ceny — w dowolnej dekadzie, więc mapa
+ * rynku za kilka dolarów (NEAR, SOL) ma tę samą rozdzielczość względną co mapa BTC.
+ */
 export function niceStep(x: number): number {
-  let best = STEPS[0];
-  for (const s of STEPS) if (Math.abs(Math.log(s / x)) < Math.abs(Math.log(best / x))) best = s;
+  if (!(x > 0) || !Number.isFinite(x)) return 1;
+  const e = Math.floor(Math.log10(x));
+  let best = 10 ** e;
+  for (let k = e - 1; k <= e + 1; k++) {
+    for (const m of STEP_MANTISSAS) {
+      const s = Number((m * 10 ** k).toPrecision(3));
+      if (Math.abs(Math.log(s / x)) < Math.abs(Math.log(best / x))) best = s;
+    }
+  }
   return best;
+}
+
+/** Dolna granica kubełka ceny `px` przy kroku `step`, bez szumu zmiennoprzecinkowego (krok 0,0025 → 4 miejsca). */
+export function bucketFloor(px: number, step: number): number {
+  const decimals = Math.max(0, Math.ceil(-Math.log10(step)) + 1);
+  return Number((Math.floor(px / step + 1e-9) * step).toFixed(decimals));
 }
 
 function quantile(sorted: number[], q: number): number {
@@ -125,7 +142,7 @@ export function buildLiqMap(
       continue;
     }
     if (Math.abs(p.liqPx / o.markPx - 1) > rangePct) continue;
-    const px = Math.floor(p.liqPx / step) * step;
+    const px = bucketFloor(p.liqPx, step);
     const side = p.szi > 0 ? longs : shorts;
     const b = side.get(px) ?? { px, ntlUsd: 0, n: 0 };
     b.ntlUsd += Math.abs(p.szi) * p.liqPx;
