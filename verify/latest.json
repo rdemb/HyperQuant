@@ -1,9 +1,9 @@
 {
   "v": 1,
   "ok": true,
-  "at": 1795853042642,
-  "run": "https://github.com/rdemb/HyperQuant/actions/runs/46124006485",
-  "commit": "3a97d1524d82625062804d91da07b4fded0c43b8",
+  "at": 1795897155381,
+  "run": "https://github.com/rdemb/HyperQuant/actions/runs/46185714048",
+  "commit": "1212c500fd93109add691e1774aa5563c8e6b2ed",
   "lines": [
     "✓ 2026-10-22.jsonl: 398 linii",
     "✓ 2026-10-23.jsonl: 960 linii",
@@ -42,7 +42,7 @@
     "✓ 2026-11-25.jsonl: 1488 linii",
     "✓ 2026-11-26.jsonl: 1488 linii",
     "✓ 2026-11-27.jsonl: 1488 linii",
-    "✓ 2026-11-28.jsonl: 507 linii",
+    "✓ 2026-11-28.jsonl: 1266 linii",
     "✓ kolejność i spójność rekordów",
     "✓ wyniki zgodne z przeliczonymi z kwantyli"
   ]
