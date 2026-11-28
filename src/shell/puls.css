@@ -1,5 +1,5 @@
 /* Puls HyperQuant: okno (na bazie okna „Co nowego”), mapa sesji i pigułka w nagłówku. Kolory tylko z tokenów motywu. */
-.hq-puls { width: min(940px, 100%); }
+.hq-puls { width: min(940px, 100%); min-width: 0; }
 
 .hq-puls-kropka {
   position: relative; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 999px;
@@ -12,7 +12,7 @@
 @keyframes hq-puls-fala { from { opacity: 0.8; transform: scale(0.4); } to { opacity: 0; transform: scale(1.6); } }
 
 .hq-puls-liczby { margin-top: 1.25rem; display: grid; gap: 1rem; grid-template-columns: auto auto minmax(0, 1fr); align-items: start; column-gap: 2rem; }
-@media (max-width: 560px) { .hq-puls-liczby { grid-template-columns: auto auto; } .hq-puls-wykres { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .hq-puls-liczby { grid-template-columns: auto auto; column-gap: 1.25rem; } .hq-puls-wykres { grid-column: 1 / -1; } }
 .hq-puls-etykieta { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--color-ink-3); }
 .hq-puls-duza { margin-top: 0.25rem; display: flex; align-items: center; gap: 0.6rem; font-family: var(--font-display); font-weight: 800; font-size: clamp(36px, 5vw, 52px); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-ink-1); }
 .hq-puls-duza .hq-puls-kropka { width: 10px; height: 10px; }
