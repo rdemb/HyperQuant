@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { LiveChannel, browserLiveDeps, liveUrl } from './liveChannel';
+import { setPresence } from './presence';
+import { PRESENCE_FRAME, isPresence, sourceOf } from '../utils/presence';
+import { LIVE_FILE_PREFIX } from '../utils/tailFrames';
 
 /**
  * Publiczny adres danych skanera (repo rdemb/hyperquant-data przez raw.githubusercontent.com) — z builda.
@@ -42,16 +45,27 @@ export function acceptPushed(entry: Pick<Entry, 'cache' | 'guard'>, json: unknow
 }
 
 let live: LiveChannel | null = null;
-/** Kanał na żywo (raz na kartę): tylko z adresem przekaźnika i danych w buildzie oraz z WebSocket i DecompressionStream. */
-function ensureLive(): void {
+/**
+ * Kanał na żywo (raz na kartę, z powłoki aplikacji i z hooków danych): tylko z adresem przekaźnika i danych w buildzie
+ * oraz z WebSocket i DecompressionStream. W adresie połączenia kategoria źródła wejścia (puls) i `anon=1` przy włączonym
+ * Global Privacy Control — wtedy przekaźnik nie przypisuje karcie lokalizacji ani źródła.
+ */
+export function ensureLive(): void {
   if (live || !LIVE_BASE || !DATA_BASE || typeof WebSocket === 'undefined' || typeof DecompressionStream === 'undefined') return;
+  const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+  const query = gpc ? 'anon=1' : `src=${sourceOf(document.referrer, location.hostname)}`;
   live = new LiveChannel(
-    liveUrl(LIVE_BASE),
-    (path, json) => {
-      const entry = entries.get(`${DATA_BASE}/${path}`);
+    `${liveUrl(LIVE_BASE)}?${query}`,
+    (name, json) => {
+      if (name === PRESENCE_FRAME) {
+        if (isPresence(json)) setPresence(json);
+        return;
+      }
+      const entry = entries.get(`${DATA_BASE}/${name.slice(LIVE_FILE_PREFIX.length)}`);
       if (entry && acceptPushed(entry, json)) entry.listeners.forEach((fn) => fn());
     },
-    browserLiveDeps()
+    browserLiveDeps(),
+    () => setPresence(null)
   );
   live.start();
 }

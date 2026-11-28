@@ -1,4 +1,5 @@
 import { LIVE_FILE_NAME, LIVE_FILE_PREFIX, decodeTailFrames, encodeTailFrames } from '../../../src/utils/tailFrames.ts';
+import { PRESENCE_FRAME, PRESENCE_WINDOW_MIN, type Presence, type PresenceTag, aggregatePresence, isPresenceTag, presenceTag } from '../../../src/utils/presence.ts';
 
 /**
  * Przekaźnik na żywo HyperQuant (Cloudflare Worker + Durable Object): gorący ogon nagrania skanera.
@@ -12,6 +13,11 @@ import { LIVE_FILE_NAME, LIVE_FILE_PREFIX, decodeTailFrames, encodeTailFrames } 
  * kohorty, mapy, status). Przeglądarka łączy się przez WebSocket z GET /v1/live, dostaje od razu bieżące pliki, a potem
  * każdą zmianę — zamiast czekać minuty na publikację w repo danych i pamięć CDN. Gniazda w trybie hibernacji: wiadomości
  * wysyłane do przeglądarek są w Cloudflare bezpłatne, połączenie to jedno żądanie, bezczynny obiekt nie liczy czasu.
+ *
+ * Puls (`src/utils/presence.ts`): gniazdo dostaje przy połączeniu znacznik — komórkę siatki 2° z przybliżonej lokalizacji
+ * Cloudflare, kraj i kategorię źródła wejścia; adres IP nie jest zapisywany, znacznik znika z gniazdem. Obiekt liczy
+ * obecność przy każdej paczce skanera (i tak przychodzi co 5 s — bez alarmów i dodatkowych żądań) i rozsyła ramkę
+ * `p:presence` tylko po zmianie; nowa przeglądarka dostaje ją w migawce.
  */
 
 export interface DurableStub {
@@ -34,6 +40,9 @@ const COIN = /^[A-Za-z0-9:_-]{1,24}$/;
 /** Najwięcej gniazd przeglądarek naraz (ochrona obiektu; ponad limit — 503, strona korzysta z repo danych) */
 export const MAX_SOCKETS = 2000;
 const PUBLIC = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
+const MIN = 60_000;
+/** Najwięcej zapamiętanych chwil połączeń (licznik 30 min nie rośnie bez końca) */
+const MAX_OPENED = 20_000;
 /** Nazwa jedynego obiektu z ogonami. */
 const OBJECT = 'tails';
 
@@ -59,7 +68,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
   if (path === '/v1/live') {
     if (req.method !== 'GET') return reply(405);
     if ((req.headers.get('upgrade') ?? '').toLowerCase() !== 'websocket') return reply(426, 'websocket');
-    return stub().fetch(req);
+    // Znacznik obecności liczony tu (obiekt `cf` jest w żądaniu Workera); do obiektu idzie sam znacznik, bez adresu IP
+    const tag = presenceTag((req as Request & { cf?: unknown }).cf, new URL(req.url).searchParams);
+    return stub().fetch(new Request(`https://tail/v1/live?tag=${encodeURIComponent(JSON.stringify(tag))}`, req));
   }
   if (path === '/v1/tails') {
     if (req.method !== 'PUT') return reply(405);
@@ -85,6 +96,9 @@ export async function handle(req: Request, env: Env): Promise<Response> {
 export interface LiveSocket {
   send(data: ArrayBuffer | Uint8Array): void;
   close(code?: number, reason?: string): void;
+  /** Znacznik obecności przy gnieździe (przetrwa hibernację obiektu) */
+  serializeAttachment(value: unknown): void;
+  deserializeAttachment(): unknown;
 }
 
 /** Stan obiektu potrzebny kanałowi na żywo (Cloudflare `DurableObjectState`; w testach atrapa). */
@@ -114,6 +128,12 @@ const cloudflareRuntime: LiveRuntime = {
 export class LiveTail {
   private readonly tails = new Map<string, { body: Uint8Array<ArrayBuffer>; at: number }>();
   private readonly files = new Map<string, { body: Uint8Array<ArrayBuffer>; at: number }>();
+  /** Chwile połączeń z ostatnich 30 min (licznik „ostatnie 30 min”) */
+  private readonly opened: number[] = [];
+  /** Minuta → najwięcej otwartych kart w tej minucie (wykres minutowy pulsu) */
+  private readonly minutes = new Map<number, number>();
+  /** Ostatnio rozesłana obecność (bez `asOf`) — rozsyłka tylko po zmianie */
+  private sentPresence = '';
 
   constructor(
     private readonly state?: LiveState,
@@ -143,26 +163,66 @@ export class LiveTail {
         this.files.set(name, { body: copy, at: t });
         if (!prev || !sameBytes(prev, copy)) changed.push([name, copy]);
       }
-      // Zmienione pliki jedną wiadomością do każdego gniazda (wysyłanie bezpłatne; zerwane gniazdo nie przerywa reszty)
+      // Obecność przy każdej paczce (pomiar minutowy); w wiadomości tylko po zmianie
+      const presence = this.presence(t);
+      const key = JSON.stringify({ ...presence, asOf: 0 });
+      if (key !== this.sentPresence) {
+        this.sentPresence = key;
+        changed.push([PRESENCE_FRAME, await gzipText(JSON.stringify(presence))]);
+      }
+      // Zmiany jedną wiadomością do każdego gniazda (wysyłanie bezpłatne; zerwane gniazdo nie przerywa reszty)
       if (changed.length > 0) this.broadcast(encodeTailFrames(changed));
       return reply(204);
     }
-    if (new URL(req.url).pathname === '/v1/live') return this.live(t);
+    if (new URL(req.url).pathname === '/v1/live') return this.live(req, t);
     const tail = this.tails.get(decodeURIComponent(new URL(req.url).pathname.slice(1)));
     if (!tail || t - tail.at > STALE_MS) return reply(404);
     // Bajty gzip bez Content-Encoding: przeglądarka rozpakowuje sama (gzJson), pośrednicy nie zmieniają treści
     return new Response(tail.body, { headers: { ...PUBLIC, 'content-type': 'application/octet-stream' } });
   }
 
-  /** Nowe gniazdo przeglądarki: przyjęte do hibernacji i od razu bieżące pliki (nie starsze niż STALE_MS). */
-  private live(t: number): Response {
+  /**
+   * Nowe gniazdo przeglądarki: przyjęte do hibernacji ze znacznikiem obecności z Workera (zły albo brak — tylko
+   * „online”) i od razu bieżące pliki (nie starsze niż STALE_MS) oraz obecność.
+   */
+  private async live(req: Request, t: number): Promise<Response> {
     if (!this.state) return reply(503);
     if (this.state.getWebSockets().length >= MAX_SOCKETS) return reply(503);
+    let tag: PresenceTag | null = null;
+    try {
+      const parsed: unknown = JSON.parse(new URL(req.url).searchParams.get('tag') ?? 'null');
+      tag = isPresenceTag(parsed) ? parsed : null;
+    } catch {
+      // bez znacznika
+    }
     const [client, server] = this.runtime.pair();
     this.state.acceptWebSocket(server);
+    server.serializeAttachment(tag);
+    this.opened.push(t);
+    if (this.opened.length > MAX_OPENED) this.opened.shift();
     const fresh = [...this.files].filter(([, f]) => t - f.at <= STALE_MS).map(([name, f]) => [name, f.body] as [string, Uint8Array<ArrayBuffer>]);
-    if (fresh.length > 0) server.send(encodeTailFrames(fresh));
+    fresh.push([PRESENCE_FRAME, await gzipText(JSON.stringify(this.presence(t)))]);
+    server.send(encodeTailFrames(fresh));
     return this.runtime.upgraded(client);
+  }
+
+  /** Obecność teraz: znaczniki otwartych gniazd, połączenia z 30 min, wykres minutowy (pomiar tej minuty uaktualniony). */
+  private presence(t: number): Presence {
+    const tags = (this.state?.getWebSockets() ?? []).map((ws) => {
+      try {
+        const a = ws.deserializeAttachment();
+        return isPresenceTag(a) ? a : null;
+      } catch {
+        return null;
+      }
+    });
+    const minute = Math.floor(t / MIN) * MIN;
+    const span = PRESENCE_WINDOW_MIN * MIN;
+    this.minutes.set(minute, Math.max(this.minutes.get(minute) ?? 0, tags.length));
+    for (const m of this.minutes.keys()) if (m <= minute - span) this.minutes.delete(m);
+    while (this.opened.length > 0 && t - this.opened[0] > span) this.opened.shift();
+    const spark = Array.from({ length: PRESENCE_WINDOW_MIN }, (_, i) => this.minutes.get(minute - (PRESENCE_WINDOW_MIN - 1 - i) * MIN) ?? null);
+    return aggregatePresence(tags, t, this.opened.length, spark);
   }
 
   private broadcast(msg: Uint8Array<ArrayBuffer>): void {
@@ -185,6 +245,12 @@ export class LiveTail {
       // już zamknięte
     }
   }
+}
+
+/** Tekst → gzip (jak pliki skanera: przeglądarka rozpakowuje każdą ramkę tak samo). */
+async function gzipText(text: string): Promise<Uint8Array<ArrayBuffer>> {
+  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

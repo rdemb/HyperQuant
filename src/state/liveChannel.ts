@@ -1,10 +1,12 @@
 import { LIVE_FILE_PREFIX, decodeTailFrames } from '../utils/tailFrames';
+import { PRESENCE_FRAME } from '../utils/presence';
 
 /**
  * Kanał na żywo z przekaźnika (`workers/live`, GET /v1/live przez WebSocket): po połączeniu bieżące pliki skanera, potem
  * każda ich zmiana (status, mapy, taśma likwidacji, kohorty, wieloryby) — co kilka sekund zamiast minut przez repo danych
- * i pamięć CDN. Wiadomość to ramki `src/utils/tailFrames.ts` z nazwą `f:<ścieżka>` i JSON-em w gzip. Jedno połączenie na
- * kartę; zerwane wraca po 5 s, potem co dłużej (do 60 s). Bez połączenia strona działa jak dotąd, z repo danych.
+ * i pamięć CDN. Wiadomość to ramki `src/utils/tailFrames.ts` z nazwą `f:<ścieżka>` (plik skanera) albo `p:presence`
+ * (puls: otwarte karty, `src/utils/presence.ts`) i JSON-em w gzip. Jedno połączenie na kartę; zerwane wraca po 5 s, potem
+ * co dłużej (do 60 s). Bez połączenia strona działa jak dotąd, z repo danych.
  */
 
 /** Gniazdo w przeglądarce (WebSocket) — tylko to, czego kanał używa; w testach atrapa. */
@@ -29,15 +31,18 @@ export const LIVE_RETRY_MAX_MS = 60_000;
 /** Adres kanału z adresu przekaźnika: https → wss, http → ws. */
 export const liveUrl = (base: string): string => `${base.replace(/^http/, 'ws').replace(/\/+$/, '')}/v1/live`;
 
-/** Pliki z wiadomości kanału: [ścieżka, JSON]; ramki bez przedrostka `f:` i nieczytelne pominięte, zła wiadomość — nic. */
-export async function filesOf(data: ArrayBuffer | Uint8Array, gunzip: LiveDeps['gunzip']): Promise<[string, unknown][]> {
+/**
+ * Ramki z wiadomości kanału: [nazwa, JSON] — pliki skanera (`f:<ścieżka>`) i puls (`p:presence`); inne i nieczytelne
+ * pominięte, zła wiadomość — nic.
+ */
+export async function framesOf(data: ArrayBuffer | Uint8Array, gunzip: LiveDeps['gunzip']): Promise<[string, unknown][]> {
   const frames = decodeTailFrames(data instanceof Uint8Array ? data : new Uint8Array(data));
   if (!frames) return [];
   const out: [string, unknown][] = [];
   for (const [name, body] of frames) {
-    if (!name.startsWith(LIVE_FILE_PREFIX)) continue;
+    if (!name.startsWith(LIVE_FILE_PREFIX) && name !== PRESENCE_FRAME) continue;
     try {
-      out.push([name.slice(LIVE_FILE_PREFIX.length), JSON.parse(await gunzip(body))]);
+      out.push([name, JSON.parse(await gunzip(body))]);
     } catch {
       // uszkodzona ramka nie psuje pozostałych
     }
@@ -52,8 +57,10 @@ export class LiveChannel {
 
   constructor(
     private readonly url: string,
-    private readonly onFile: (path: string, json: unknown) => void,
-    private readonly deps: LiveDeps
+    private readonly onFrame: (name: string, json: unknown) => void,
+    private readonly deps: LiveDeps,
+    /** Połączenie zerwane (np. puls przestaje być bieżący) */
+    private readonly onDown: () => void = () => {}
   ) {}
 
   /** Otwiera połączenie (raz; kolejne wywołania nic nie robią). */
@@ -78,13 +85,14 @@ export class LiveChannel {
     };
     ws.onmessage = (ev) => {
       if (!(ev.data instanceof ArrayBuffer)) return;
-      void filesOf(ev.data, this.deps.gunzip).then((files) => {
-        for (const [path, json] of files) this.onFile(path, json);
+      void framesOf(ev.data, this.deps.gunzip).then((frames) => {
+        for (const [name, json] of frames) this.onFrame(name, json);
       });
     };
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.onDown();
       this.retry();
     };
   }
