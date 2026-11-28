@@ -141,6 +141,7 @@ const scanner = new Scanner({
         extraStatus: (asOf: number, coverage: number) => shadow.status(asOf, { inBook: (a) => book.has(a), btc: { coin: cfg.coin, coverage } }),
         // Etap M1: mapy likwidacji rynków głównych z tych samych odczytów, tylko po progach pokrycia i świeżości
         extraMaps: (asOf: number) => shadow.maps(asOf, { inBook: (a) => book.has(a), addresses: book.size, exclude: cfg.coin }),
+        extraMapsWhy: () => shadow.lastMapDiag,
       }
     : {}),
 });
@@ -382,7 +383,7 @@ const DATA_README = [
   'Repozytorium zawiera zawsze jeden commit z bieżącym stanem.',
   '',
   '- `liq-map/BTC.json` — mapa likwidacji BTC z pozycji on-chain Hyperliquid: kubełki cen likwidacji, pokrycie open interest, wiek odczytów.',
-  '- `liq-map/<RYNEK>.json` — mapy likwidacji innych rynków giełdy głównej z tych samych odczytów (cena odniesienia z ostatniej transakcji, `method` z sufiksem `+last-trade`), tylko przy pokryciu OI ≥ 30%, medianie wieku odczytów ≤ 30 min i ≥ 50 pozycjach; bieżąca lista w `status.json` (`liqMaps`). Rynek spoza listy: plik może być stary — sprawdzaj `asOf`.',
+  '- `liq-map/<RYNEK>.json` — mapy likwidacji innych rynków giełdy głównej z tych samych odczytów (cena odniesienia z ostatniej transakcji, `method` z sufiksem `+last-trade`), tylko przy pokryciu OI ≥ 30%, medianie wieku odczytów ≤ 30 min i ≥ 50 pozycjach; bieżąca lista w `status.json` (`liqMaps`), powód braku mapy rynku głównego i jej liczby w `liqMapWhy`. Rynek spoza listy: plik może być stary — sprawdzaj `asOf`.',
   '- `entry-map/BTC.json` — mapa uwięzionych pozycji BTC z tych samych odczytów: rozkład cen wejścia (~0,25% ceny, longi i shorty, ważony wartością wejścia), udział „pod wodą” przy cenie mark, kwartyle odległości do likwidacji, pokrycie open interest; opis pozycji, bez kierunku.',
   '- `liq-tape/BTC.json` — likwidacje śledzonych pozycji z 24 h, potwierdzone fillami z polem `liquidation`: czas, strona, rozmiar, cena, błąd mapy.',
   '- `cohorts/BTC.json` — przepływ kohort (market makerzy, statystycznie poinformowani, wieloryby, reszta): kubełki 15 min z 24 h, markouty poza próbą; k-anonimowość (komórki z < 5 uczestnikami lub z dominującym uczestnikiem ukryte); wolumen taśmy i ukryte komórki razem w oknach 1 h i 24 h.',

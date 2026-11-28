@@ -169,6 +169,28 @@ describe('MarketShadow — mapy likwidacji innych rynków (M1)', () => {
     expect(s.liqMap('ZEC', T0, all)!.coverage.positions).toBe(49);
     expect(s.liqMap('NEAR', T0, all)!.ageMin.ntlP50).toBeGreaterThan(30);
     expect(s.liqMap('xyz:GOLD', T0, all)).toBeNull();
+    // Diagnoza w statusie: powód braku mapy i liczby samej mapy (bez rynku skanera i HIP-3)
+    expect(s.lastMapDiag).toEqual({
+      ETH: { why: null, share: 0.5, ageMin: expect.any(Number), positions: 60 },
+      SOL: { why: 'coverage', share: 0.075, ageMin: expect.any(Number), positions: 60 },
+      NEAR: { why: 'age', share: 0.5, ageMin: expect.any(Number), positions: 60 },
+      ZEC: { why: 'positions', share: expect.any(Number), ageMin: expect.any(Number), positions: 49 },
+    });
+    expect(s.lastMapDiag.NEAR.ageMin).toBeGreaterThan(30);
+  });
+
+  it('diagnoza: brak transakcji w 5 min — price, brak świeżego OI — oi, brak pozycji — positions', () => {
+    const s = new MarketShadow();
+    s.setCoins(['ETH', 'SOL', 'NEAR']);
+    scanMany(s, 'ETH', 60);
+    scanMany(s, 'SOL', 60);
+    s.setOi({ ETH: 150, NEAR: 150 }, T0);
+    s.onTrade(trade('ETH', ['x', 'y'], 3000, 1, T0 - 6 * MIN), () => true);
+    s.onTrade(trade('SOL', ['x', 'y'], 3000, 1, T0 - MIN), () => true);
+    s.onTrade(trade('NEAR', ['x', 'y'], 3000, 1, T0 - MIN), () => true);
+    expect(s.maps(T0, { ...all, exclude: 'BTC' })).toEqual([]);
+    const none = { share: null, ageMin: null, positions: 0 };
+    expect(s.lastMapDiag).toEqual({ ETH: { why: 'price', ...none }, SOL: { why: 'oi', ...none }, NEAR: { why: 'positions', ...none } });
   });
 
   it('bez świeżej ceny (> 5 min), bez OI albo z OI starszym niż 3 h — brak mapy; konto spoza księgi się nie liczy', () => {
