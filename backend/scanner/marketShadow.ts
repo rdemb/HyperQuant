@@ -29,6 +29,12 @@ export const OI_MAX_AGE_MS = 3 * HOUR_MS;
 export const XYZ_PREFIX = 'xyz:';
 /** Cena z taśmy rynku starsza niż to nie buduje mapy (jak kontekst mapy BTC: stara cena nie może udawać aktualnej) */
 export const PRICE_MAX_AGE_MS = 5 * MIN_MS;
+/** Kolejka rynków głównych: konto czytane najwyżej raz na tyle ms (budżet idzie na dawniej czytane). */
+export const ALT_MIN_AGE_MS = 2 * MIN_MS;
+/** Konto bez czasu odczytu (stan sprzed pola czasu) liczy się jak czytane tyle ms temu — na początek kolejki. */
+const ALT_UNKNOWN_AGE_MS = 7 * DAY_MS;
+/** Nieudany odczyt z kolejki rynków głównych: konto wraca do niej po tylu ms. */
+const ALT_RETRY_MS = MIN_MS;
 /**
  * Progi publikacji mapy likwidacji rynku innego niż HQ_COIN (etap M1): pokrycie OI co najmniej 30%, mediana wieku
  * odczytów ważona nominałem najwyżej 30 min (próg alarmu mapy BTC) i co najmniej 50 pozycji. Rynek, który ich nie
@@ -348,6 +354,42 @@ export class MarketShadow {
 
   /** Diagnoza map M1 z ostatniego wywołania `maps` (rynek → powód i liczby mapy). */
   lastMapDiag: Record<string, M1Diag> = {};
+
+  /**
+   * Kolejka odczytów dla map rynków głównych (M1, osobny budżet wag): harmonogram skanera układa odczyty pod rynek
+   * `exclude` (BTC), więc konto z pozycjami tylko w innych rynkach głównych wraca do odczytu raz na dobę — za rzadko
+   * na mapę ze świeżych odczytów. Tu ważność konta = wiek odczytu × √nominał jego pozycji w rynkach głównych bez
+   * `exclude` (jak kolejka pozycji BTC): duże pozycje czytane często, pył rzadko. Pozycja ze stanu sprzed ceny wejścia
+   * (v1/v2) liczy nominał po ostatniej cenie z taśmy i ma stary albo nieznany czas, więc jest czytana jako pierwsza.
+   * Bez kont spoza księgi, czytanych w ostatnich 2 min i po nieudanym odczycie (minuta przerwy).
+   */
+  due(now: number, limit: number, o: { inBook: (addr: string) => boolean; exclude: string }): string[] {
+    if (limit <= 0) return [];
+    for (const [a, at] of this.retryAt) if (at <= now) this.retryAt.delete(a);
+    const scored: [string, number][] = [];
+    for (const [a, rec] of this.pos) {
+      const age = rec.t === null ? ALT_UNKNOWN_AGE_MS : now - rec.t;
+      if (age < ALT_MIN_AGE_MS || this.retryAt.has(a) || !o.inBook(a)) continue;
+      let ntl = 0;
+      for (const [c, [szi, entryPx]] of Object.entries(rec.p)) {
+        if (c === o.exclude) continue;
+        ntl += Math.abs(szi) * (entryPx > 0 ? entryPx : (this.lastPx.get(c)?.px ?? 0));
+      }
+      if (ntl > 0) scored.push([a, age * Math.sqrt(ntl)]);
+    }
+    return scored
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, limit)
+      .map(([a]) => a);
+  }
+
+  /** Nieudany odczyt konta z kolejki rynków głównych: wraca do niej po minucie. */
+  markFailed(addr: string, now: number): void {
+    this.retryAt.set(addr, now + ALT_RETRY_MS);
+  }
+
+  /** Konto → najwcześniejszy kolejny odczyt z kolejki rynków głównych po błędzie API */
+  private readonly retryAt = new Map<string, number>();
 
   toJSON(): ShadowJson {
     return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi };

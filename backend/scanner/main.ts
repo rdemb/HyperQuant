@@ -124,6 +124,8 @@ function saveState(): void {
 const rest = new HlRest(new WeightLimiter(cfg.weightPerMin));
 const liqRest = new HlRest(new WeightLimiter(cfg.liqWeightPerMin));
 const forecastRest = new HlRest(new WeightLimiter(cfg.forecastWeightPerMin));
+/** Kolejka rynków głównych (mapy M1): własny budżet wag, harmonogram rynku skanera bez zmian */
+const altRest = shadow && cfg.altWeightPerMin > 0 ? new HlRest(new WeightLimiter(cfg.altWeightPerMin)) : null;
 const scanner = new Scanner({
   coin: cfg.coin,
   book,
@@ -142,6 +144,15 @@ const scanner = new Scanner({
         // Etap M1: mapy likwidacji rynków głównych z tych samych odczytów, tylko po progach pokrycia i świeżości
         extraMaps: (asOf: number) => shadow.maps(asOf, { inBook: (a) => book.has(a), addresses: book.size, exclude: cfg.coin }),
         extraMapsWhy: () => shadow.lastMapDiag,
+        ...(altRest
+          ? {
+              alt: {
+                rest: altRest,
+                due: (now: number, limit: number) => shadow.due(now, limit, { inBook: (a) => book.has(a), exclude: cfg.coin }),
+                failed: (addr: string, now: number) => shadow.markFailed(addr, now),
+              },
+            }
+          : {}),
       }
     : {}),
 });
@@ -585,6 +596,19 @@ async function scanLoop(): Promise<void> {
   }
 }
 
+/** Kolejka rynków głównych we własnej pętli (własny budżet wag): odczyty kont dla map M1 nie spowalniają skanu rynku skanera. */
+async function altLoop(): Promise<void> {
+  if (!altRest) return;
+  while (!stopping) {
+    try {
+      if ((await scanner.scanAlt(10)) === 0) await sleep(2000);
+    } catch (e) {
+      console.error(`[skaner] błąd kolejki rynków głównych: ${String(e)}`);
+      await sleep(5000);
+    }
+  }
+}
+
 /** Potwierdzenia likwidacji we własnej pętli (własny budżet wag): czekanie na ich żetony nie wstrzymuje skanu pozycji. */
 async function liqLoop(): Promise<void> {
   while (!stopping) {
@@ -654,6 +678,7 @@ const timers = [
     const mb = (n: number) => Math.round(n / 1048576);
     log(
       `adresy=${book.size} pozycje=${s} zapytania=${rest.requests}/${liqRest.requests}/${forecastRest.requests} błędy=${rest.errors + liqRest.errors + forecastRest.errors} ws=${stream.connected ? 'ok' : 'brak'} ` +
+        (altRest ? `rynki główne=${scanner.takeAltScans()} odczytów (błędy ${altRest.errors}) ` : '') +
         `publikacja=${ok ? 'ok' : 'brak/niepełna'}${cfg.r2 ? ' (R2)' : ' (lokalnie)'} pamięć=${mb(mem.rss)}/${mb(mem.heapUsed)}/${mb(mem.external)} MB (proces/sterta/bufory)`
     );
   }), cfg.publishEveryS * 1000),
@@ -754,7 +779,8 @@ log(
   `start: rynek ${cfg.coin}, budżety wag/min: pozycje ${cfg.weightPerMin}, likwidacje ${cfg.liqWeightPerMin}, prognozy ${cfg.forecastWeightPerMin}, publikacja co ${cfg.publishEveryS} s ${cfg.r2 ? 'do R2' : 'lokalnie'}` +
     (cfg.git ? `, repo danych co ${cfg.git.everyS} s` : '') +
     (cfg.history ? `, historia ${cfg.history.markets.join('/')} (${cfg.history.keepDays} dni${historyRepo ? '' : ', lokalnie'})` : '') +
-    (whales ? `, wieloryby: ${whaleCfg?.top} kont, ${whaleCfg?.weightPerMin} wag/min` : '')
+    (whales ? `, wieloryby: ${whaleCfg?.top} kont, ${whaleCfg?.weightPerMin} wag/min` : '') +
+    (altRest ? `, rynki główne (mapy M1): ${cfg.altWeightPerMin} wag/min` : ', rynki główne (mapy M1): kolejka wyłączona')
 );
 // Agregacja arkusza dobrana do ceny przed pierwszym połączeniem (z ostatniej zapisanej minuty), potem co 10 min
 adjustBookAgg();
@@ -779,5 +805,6 @@ if (historyRepo)
 else startRecorders();
 setTimeout(guarded('agregacja arkusza', adjustBookAgg), 60_000);
 void scanLoop();
+void altLoop();
 void liqLoop();
 void whaleLoop();
