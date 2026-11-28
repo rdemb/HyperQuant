@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Skaner czyta częściej konta z pozycjami w ETH, SOL i innych rynkach (2026-11-28)
+<!-- co-nowego: grupa=skaner | pl=Mapy likwidacji ETH, SOL i kolejnych rynków bliżej publikacji | en=ETH, SOL and more liquidation maps closer to publishing -->
+- Skaner ma osobną kolejkę odczytów dla rynków giełdy głównej poza BTC. Dotąd harmonogram był ustawiony pod BTC i konto z pozycjami tylko w ETH, SOL czy HYPE wracało do odczytu raz na dobę, więc mapy tych rynków miały 19–27% pokrycia przy progu 30% (diagnoza `liqMapWhy` z 28.11).
+- Kolejka czyta najpierw konta z największymi i najdawniej odczytanymi pozycjami, jak kolejka BTC. Ma własny budżet zapytań (120 wag na minutę, ok. 60 kont), więc odczyty BTC zostają bez zmian, a skaner dalej mieści się w swoim limicie 800 z 1200 wag na minutę.
+- W symulacji na rozkładzie wielkości pozycji z danych mapa przechodzi progi po godzinie, a po kilku godzinach ma pełne pokrycie i medianę wieku odczytów ok. 10 min. Gdy rynek przekroczy progi na serwerze, jego mapa pojawi się na wykresie sama.
+
 ### Puls: czytelniejsza mapa (2026-11-28)
 <!-- co-nowego: ukryj -->
 - Giełdy sesji są na mapie pustymi rombami, a otwarte karty świecącymi heksami z pulsującym pierścieniem. Wcześniej oba miały ten sam kolor i znacznik trwającej sesji (Nowy Jork) wyglądał jak użytkownik. Pod mapą jest legenda.

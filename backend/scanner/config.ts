@@ -5,6 +5,9 @@
 
 import { type LiveConfig, TAIL_PUSH_S } from './liveTail.ts';
 
+/** Domyślny budżet kolejki rynków głównych (wag/min): ok. 60 odczytów kont na minutę. */
+export const ALT_WEIGHT_DEFAULT = 120;
+
 export interface R2Config {
   accountId: string;
   bucket: string;
@@ -28,6 +31,11 @@ export interface ScannerConfig {
   liqWeightPerMin: number;
   /** Osobny budżet wag na prognozy dziennika, rynek HIP-4, archiwum świec (świece, funding) i rejestr rynków (co godzinę) */
   forecastWeightPerMin: number;
+  /**
+   * Budżet wag kolejki rynków głównych (odczyty kont dla map M1 innych rynków; 0 = wyłączona): domyślnie 120, najwyżej
+   * tyle, ile zostaje do 800 po pozostałych budżetach
+   */
+  altWeightPerMin: number;
   stateDir: string;
   outDir: string;
   publishEveryS: number;
@@ -110,6 +118,12 @@ export function loadConfig(env: Env): { ok: true; config: ScannerConfig } | { ok
     errors.push('HQ_WEIGHT_PER_MIN + HQ_LIQ_WEIGHT_PER_MIN + HQ_FORECAST_WEIGHT_PER_MIN + HQ_WHALE_WEIGHT_PER_MIN: razem najwyżej 800 wag/min');
 
   const marketsShadow = intIn(env, 'HQ_MARKETS_SHADOW', 1, 0, 1, errors) === 1;
+  // Kolejka rynków głównych (mapy M1): domyślnie 120 wag/min, ale najwyżej tyle, ile zostaje do 800 — istniejąca
+  // konfiguracja z większymi budżetami nie przestaje działać; poniżej 30 albo bez pomiaru rynków — wyłączona
+  const others = weightPerMin + liqWeightPerMin + forecastWeightPerMin + (whales?.weightPerMin ?? 0);
+  const altLeft = Math.min(ALT_WEIGHT_DEFAULT, Math.max(0, 800 - others));
+  const altWeightPerMin = marketsShadow ? intIn(env, 'HQ_ALT_WEIGHT_PER_MIN', altLeft >= 30 ? altLeft : 0, 0, 300, errors) : 0;
+  if (others <= 800 && others + altWeightPerMin > 800) errors.push(`HQ_ALT_WEIGHT_PER_MIN: razem z pozostałymi budżetami najwyżej 800 wag/min (zostaje ${800 - others})`);
 
   // Przekaźnik ogona: adres i token razem albo wcale; ogon pochodzi z rejestratorów historii
   const liveUrl = (env.HQ_LIVE_URL ?? '').trim().replace(/\/+$/, '');
@@ -125,5 +139,5 @@ export function loadConfig(env: Env): { ok: true; config: ScannerConfig } | { ok
   }
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { coin, weightPerMin, liqWeightPerMin, forecastWeightPerMin, stateDir, outDir, publishEveryS, maxAddresses, seedTop, seedMinUsd, r2, git, history, whales, marketsShadow, live } };
+  return { ok: true, config: { coin, weightPerMin, liqWeightPerMin, forecastWeightPerMin, altWeightPerMin, stateDir, outDir, publishEveryS, maxAddresses, seedTop, seedMinUsd, r2, git, history, whales, marketsShadow, live } };
 }

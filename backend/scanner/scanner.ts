@@ -55,6 +55,11 @@ export interface ScannerDeps {
   extraMaps?: (asOf: number) => [string, LiqMap][];
   /** Diagnoza map M1 z ostatniego `extraMaps` (rynek → powód braku mapy i jej liczby) — do `status.liqMapWhy` */
   extraMapsWhy?: () => Record<string, unknown>;
+  /**
+   * Odczyty kont dla map rynków głównych (M1): własna kolejka (`MarketShadow.due`) i własny klient z budżetem wag —
+   * harmonogram rynku skanera zostaje bez zmian
+   */
+  alt?: { rest: HlRest; due: (now: number, limit: number) => string[]; failed: (addr: string, now: number) => void };
 }
 
 /**
@@ -66,6 +71,7 @@ export class Scanner {
   private ctx: HlCtx | null = null;
   private ctxAt = 0;
   private scanTimes: number[] = [];
+  private altScans = 0;
   readonly prices: PriceRange;
   readonly confirmer: LiqConfirmer;
   private since: number;
@@ -130,26 +136,57 @@ export class Scanner {
     const due = this.d.book.due(this.now(), limit, fresh);
     let ok = 0;
     for (const addr of due) {
-      const st = await this.d.rest.info({ type: 'clearinghouseState', user: addr }, 2);
-      if (st === null) {
+      const t = await this.scanOne(addr, this.d.rest);
+      if (t === null) {
         this.d.book.markFailed(addr, this.now());
         continue;
       }
-      const t = this.now();
-      this.d.onScan?.(addr, st, t);
-      const prev = this.d.book.positionOf(addr);
-      const next = parseCoinPosition(st, this.d.coin, t);
-      if (prev && isLiqCandidate(prev, next, this.prices.range(prev.scannedAt, t))) {
-        const touch = this.prices.firstTouch(prev.scannedAt, t, prev.liqPx!, prev.szi > 0 ? 'long' : 'short') ?? prev.scannedAt;
-        this.confirmer.enqueue({ addr, prev, from: Math.max(prev.scannedAt, touch - 60_000), to: t });
-      }
-      this.d.book.updatePosition(addr, next, t);
       this.scanTimes.push(t);
       ok++;
     }
     const cutoff = this.now() - 60_000;
     this.scanTimes = this.scanTimes.filter((t) => t >= cutoff);
     return ok;
+  }
+
+  /**
+   * Odpytuje do `limit` kont z kolejki rynków głównych (`alt`) jej własnym budżetem wag; ten sam odczyt co `scanDue`
+   * (pozycja rynku skanera, kandydaci likwidacji, pomiar M0), więc konto czytane tu ma też świeżą pozycję rynku skanera.
+   * Zwraca liczbę udanych odczytów (bez `alt` — 0).
+   */
+  async scanAlt(limit: number): Promise<number> {
+    const alt = this.d.alt;
+    if (!alt) return 0;
+    let ok = 0;
+    for (const addr of alt.due(this.now(), limit)) {
+      if ((await this.scanOne(addr, alt.rest)) === null) alt.failed(addr, this.now());
+      else ok++;
+    }
+    this.altScans += ok;
+    return ok;
+  }
+
+  /** Odczyty z kolejki rynków głównych od ostatniego wywołania (licznik do minutowego wpisu w dzienniku). */
+  takeAltScans(): number {
+    const n = this.altScans;
+    this.altScans = 0;
+    return n;
+  }
+
+  /** Jeden odczyt `clearinghouseState` konta i jego skutki; zwraca chwilę odczytu albo null przy błędzie API. */
+  private async scanOne(addr: string, rest: HlRest): Promise<number | null> {
+    const st = await rest.info({ type: 'clearinghouseState', user: addr }, 2);
+    if (st === null) return null;
+    const t = this.now();
+    this.d.onScan?.(addr, st, t);
+    const prev = this.d.book.positionOf(addr);
+    const next = parseCoinPosition(st, this.d.coin, t);
+    if (prev && isLiqCandidate(prev, next, this.prices.range(prev.scannedAt, t))) {
+      const touch = this.prices.firstTouch(prev.scannedAt, t, prev.liqPx!, prev.szi > 0 ? 'long' : 'short') ?? prev.scannedAt;
+      this.confirmer.enqueue({ addr, prev, from: Math.max(prev.scannedAt, touch - 60_000), to: t });
+    }
+    this.d.book.updatePosition(addr, next, t);
+    return t;
   }
 
   /**
