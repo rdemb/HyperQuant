@@ -4,6 +4,15 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Kolejka rynków głównych: każdy rynek waży tyle samo, tempo w status.json (2026-11-28)
+<!-- co-nowego: ukryj -->
+- Po godzinie na produkcji mapy ETH, SOL, HYPE, ZEC, NEAR i XMR miały pełne pokrycie, ale medianę wieku odczytów 33–65 min, czyli ponad próg 30 min. Kolejka dostała tylko 40 wag na minutę (20 odczytów), bo `HQ_LIQ_WEIGHT_PER_MIN=200` na serwerze zostawiało do limitu 800 tylko tyle. Linia startowa skanera ostrzega teraz, gdy kolejka dostaje mniej niż 120, a `status.json` podaje jej tempo (`altScansLastMin`).
+- Ważność konta w kolejce to teraz udział jego pozycji w nominale danego rynku, a nie sama suma nominału. Próg świeżości mapy jest liczony osobno dla każdego rynku, więc pozycje w NEAR czy ZEC nie przegrywają już z wielorybami ETH. W modelu skalibrowanym na produkcji, przy 60 odczytach na minutę, najstarszy rynek ma 23 min zamiast 26.
+
+### Mapy likwidacji tańszych rynków w pełnej rozdzielczości (2026-11-28)
+<!-- co-nowego: ukryj -->
+- Krok kubełków mapy likwidacji wybierany był z listy 10–1000 USD ustawionej pod cenę BTC. Mapa SOL (ok. 70 USD) miała przez to kubełki co 10 USD, czyli 14% ceny, i tylko 3 kubełki, a mapa NEAR jeden. Teraz krok to „okrągła” wartość najbliższa 0,1% ceny w dowolnej dekadzie (dla SOL 0,05 USD), a dla BTC bez zmian. Ta sama poprawka dotyczy łączenia kubełków w klastry na wykresie (0,25% ceny). Ceny kubełków są zaokrąglone do kroku, bez szumu zmiennoprzecinkowego.
+
 ### Skaner czyta częściej konta z pozycjami w ETH, SOL i innych rynkach (2026-11-28)
 <!-- co-nowego: grupa=skaner | pl=Mapy likwidacji ETH, SOL i kolejnych rynków bliżej publikacji | en=ETH, SOL and more liquidation maps closer to publishing -->
 - Skaner ma osobną kolejkę odczytów dla rynków giełdy głównej poza BTC. Dotąd harmonogram był ustawiony pod BTC i konto z pozycjami tylko w ETH, SOL czy HYPE wracało do odczytu raz na dobę, więc mapy tych rynków miały 19–27% pokrycia przy progu 30% (diagnoza `liqMapWhy` z 28.11).

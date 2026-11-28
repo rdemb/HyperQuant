@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AddressBook } from '../addressBook.ts';
 import { ALT_WEIGHT_DEFAULT, loadConfig } from '../config.ts';
@@ -45,7 +48,7 @@ describe('kolejka rynków głównych: kolejność odczytów', () => {
   }
   const all = { inBook: () => true, exclude: 'BTC' };
 
-  it('ważność = wiek odczytu × √nominał w rynkach głównych bez rynku skanera; świeżo czytane, spoza księgi i bez pozycji — poza kolejką', () => {
+  it('ważność = wiek odczytu × √udział pozycji w nominale rynku (bez rynku skanera); świeżo czytane, spoza księgi i bez pozycji — poza kolejką', () => {
     const s = shadow();
     s.onScan('0xbig', { assetPositions: [lp('ETH', 100, 3000)] }, T0 - 10 * MIN); // 300 000 USD, 10 min
     s.onScan('0xold', { assetPositions: [lp('SOL', 100, 150)] }, T0 - 60 * MIN); // 15 000 USD, 60 min
@@ -53,10 +56,22 @@ describe('kolejka rynków głównych: kolejność odczytów', () => {
     s.onScan('0xbtc', { assetPositions: [lp('BTC', 10, 90_000)] }, T0 - 5 * HOUR); // tylko rynek skanera
     s.onScan('0xout', { assetPositions: [lp('ETH', 100, 3000)] }, T0 - 5 * HOUR);
     const due = s.due(T0, 10, { ...all, inBook: (a) => a !== '0xout' });
-    // 10 min × √300 000 ≈ 5477 > 60 min × √15 000 ≈ 7348? — nie: starsza mała pozycja wygrywa
+    // 0xold to cały nominał SOL w księdze (udział 1), 0xbig — 300 000 z 3,3 mln ETH (0xfresh też się liczy do rynku)
     expect(due).toEqual(['0xold', '0xbig']);
     expect(s.due(T0, 1, all)).toEqual(['0xout']);
     expect(s.due(T0, 0, all)).toEqual([]);
+  });
+
+  it('każdy rynek waży tyle samo: mała pozycja z dużym udziałem w małym rynku przed dużą pozycją w dużym rynku', () => {
+    const s = shadow();
+    s.setCoins(['BTC', 'ETH', 'NEAR']);
+    s.onTrade(trade('ETH', 3000, T0 - MIN), () => true);
+    s.onTrade(trade('NEAR', 2, T0 - MIN), () => true);
+    s.onScan('0xethWhale', { assetPositions: [lp('ETH', 1000, 3000)] }, T0 - 20 * MIN); // 3 mln z 300 mln ETH: 1%
+    s.onScan('0xethRest', { assetPositions: [lp('ETH', 99_000, 3000)] }, T0 - MIN);
+    s.onScan('0xnear', { assetPositions: [lp('NEAR', 50_000, 2)] }, T0 - 20 * MIN); // 100 000 z 1 mln NEAR: 10%
+    s.onScan('0xnearRest', { assetPositions: [lp('NEAR', 450_000, 2)] }, T0 - MIN);
+    expect(s.due(T0, 2, all)).toEqual(['0xnear', '0xethWhale']);
   });
 
   it('pozycja sprzed ceny wejścia (stan v2): nominał po ostatniej cenie z taśmy, stary czas — na początek kolejki; v1 bez czasu też', () => {
@@ -115,6 +130,22 @@ describe('kolejka rynków głównych: skaner', () => {
     expect(book.positionOf('0xok')).toMatchObject({ szi: 2, liqPx: 80_000 });
     expect(scanner.takeAltScans()).toBe(1);
     expect(scanner.takeAltScans()).toBe(0);
+    // Tempo kolejki w status.json (odczyty w ostatniej minucie) — widać bez dziennika serwera
+    const out = mkdtempSync(join(tmpdir(), 'hq-alt-'));
+    const withStatus = new Scanner({
+      coin: 'BTC',
+      book,
+      rest: new HlRest(new WeightLimiter(240), mainFetch as unknown as typeof fetch, () => 0, async () => {}),
+      outDir: out,
+      r2: null,
+      now: () => 120_000,
+      extraMaps: () => [],
+      alt: { rest: new HlRest(new WeightLimiter(120), altFetch as unknown as typeof fetch, () => 0, async () => {}), due: () => ['0xok'], failed: () => {} },
+    });
+    withStatus.setCtx({ markPx: 90_000, oiBtc: 10, dayNtlVlm: 1e9 });
+    await withStatus.scanAlt(10);
+    expect(await withStatus.publish()).toBe(true);
+    expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).altScansLastMin).toBe(1);
     expect(await new Scanner({ coin: 'BTC', book, rest: new HlRest(new WeightLimiter(240)), outDir: '/x', r2: null }).scanAlt(10)).toBe(0);
   });
 });

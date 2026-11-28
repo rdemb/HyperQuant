@@ -7,7 +7,7 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } fr
 import { join } from 'node:path';
 import { AddressBook } from './addressBook.ts';
 import { CandleArchive } from './candleArchive.ts';
-import { loadConfig } from './config.ts';
+import { ALT_WEIGHT_DEFAULT, loadConfig } from './config.ts';
 import { HlRest, HlStream, HlTradesStream } from './hl.ts';
 import { LiqConfirmer, PriceRange } from './liqDetect.ts';
 import { CohortEngine } from './cohortEngine.ts';
@@ -780,7 +780,9 @@ log(
     (cfg.git ? `, repo danych co ${cfg.git.everyS} s` : '') +
     (cfg.history ? `, historia ${cfg.history.markets.join('/')} (${cfg.history.keepDays} dni${historyRepo ? '' : ', lokalnie'})` : '') +
     (whales ? `, wieloryby: ${whaleCfg?.top} kont, ${whaleCfg?.weightPerMin} wag/min` : '') +
-    (altRest ? `, rynki główne (mapy M1): ${cfg.altWeightPerMin} wag/min` : ', rynki główne (mapy M1): kolejka wyłączona')
+    (altRest ? `, rynki główne (mapy M1): ${cfg.altWeightPerMin} wag/min` : ', rynki główne (mapy M1): kolejka wyłączona') +
+    // Mniej niż domyślne 120: pozostałe budżety zajmują prawie cały limit 800 (np. HQ_LIQ_WEIGHT_PER_MIN ponad domyślne 90)
+    (cfg.altWeightPerMin < ALT_WEIGHT_DEFAULT ? ` — UWAGA: mniej niż ${ALT_WEIGHT_DEFAULT}, mapy M1 mogą nie nadążać; zmniejsz inny budżet` : '')
 );
 // Agregacja arkusza dobrana do ceny przed pierwszym połączeniem (z ostatniej zapisanej minuty), potem co 10 min
 adjustBookAgg();

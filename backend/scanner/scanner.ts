@@ -72,6 +72,7 @@ export class Scanner {
   private ctxAt = 0;
   private scanTimes: number[] = [];
   private altScans = 0;
+  private altTimes: number[] = [];
   readonly prices: PriceRange;
   readonly confirmer: LiqConfirmer;
   private since: number;
@@ -159,10 +160,16 @@ export class Scanner {
     if (!alt) return 0;
     let ok = 0;
     for (const addr of alt.due(this.now(), limit)) {
-      if ((await this.scanOne(addr, alt.rest)) === null) alt.failed(addr, this.now());
-      else ok++;
+      const t = await this.scanOne(addr, alt.rest);
+      if (t === null) alt.failed(addr, this.now());
+      else {
+        this.altTimes.push(t);
+        ok++;
+      }
     }
     this.altScans += ok;
+    const cutoff = this.now() - 60_000;
+    this.altTimes = this.altTimes.filter((t) => t >= cutoff);
     return ok;
   }
 
@@ -244,6 +251,8 @@ export class Scanner {
       }
       Object.assign(status, { liqMaps: extraMaps.map(([c]) => c) });
       if (this.d.extraMapsWhy) Object.assign(status, { liqMapWhy: this.d.extraMapsWhy() });
+      // Tempo kolejki rynków głównych (odczyty w ostatniej minucie): budżet za mały na świeże mapy widać bez dziennika
+      if (this.d.alt) Object.assign(status, { altScansLastMin: this.altTimes.filter((t) => t >= asOf - 60_000).length });
     }
     let cohortsJson: string | null = null;
     if (this.d.cohorts) {

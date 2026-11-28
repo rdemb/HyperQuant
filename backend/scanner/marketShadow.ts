@@ -358,24 +358,33 @@ export class MarketShadow {
   /**
    * Kolejka odczytów dla map rynków głównych (M1, osobny budżet wag): harmonogram skanera układa odczyty pod rynek
    * `exclude` (BTC), więc konto z pozycjami tylko w innych rynkach głównych wraca do odczytu raz na dobę — za rzadko
-   * na mapę ze świeżych odczytów. Tu ważność konta = wiek odczytu × √nominał jego pozycji w rynkach głównych bez
-   * `exclude` (jak kolejka pozycji BTC): duże pozycje czytane często, pył rzadko. Pozycja ze stanu sprzed ceny wejścia
-   * (v1/v2) liczy nominał po ostatniej cenie z taśmy i ma stary albo nieznany czas, więc jest czytana jako pierwsza.
-   * Bez kont spoza księgi, czytanych w ostatnich 2 min i po nieudanym odczycie (minuta przerwy).
+   * na mapę ze świeżych odczytów. Tu ważność konta = wiek odczytu × √(suma udziałów jego pozycji w nominale ich rynków,
+   * bez `exclude`): duże pozycje czytane często, pył rzadko, a każdy rynek waży tyle samo — próg świeżości mapy jest na
+   * rynek, więc pozycje w NEAR czy ZEC nie przegrywają z wielorybami ETH (przy samej sumie nominału na produkcji mniejsze
+   * rynki miały medianę wieku 52–65 min przy 33–36 min ETH i SOL). Pozycja ze stanu sprzed ceny wejścia (v1/v2) liczy
+   * nominał po ostatniej cenie z taśmy i ma stary albo nieznany czas, więc jest czytana jako pierwsza. Bez kont spoza
+   * księgi, czytanych w ostatnich 2 min i po nieudanym odczycie (minuta przerwy).
    */
   due(now: number, limit: number, o: { inBook: (addr: string) => boolean; exclude: string }): string[] {
     if (limit <= 0) return [];
     for (const [a, at] of this.retryAt) if (at <= now) this.retryAt.delete(a);
+    const ntlOf = (c: string, [szi, entryPx]: PosTuple) => Math.abs(szi) * (entryPx > 0 ? entryPx : (this.lastPx.get(c)?.px ?? 0));
+    // Nominał każdego rynku z kont księgi (mianownik udziału)
+    const totals = new Map<string, number>();
+    for (const [a, rec] of this.pos) {
+      if (!o.inBook(a)) continue;
+      for (const [c, q] of Object.entries(rec.p)) if (c !== o.exclude) totals.set(c, (totals.get(c) ?? 0) + ntlOf(c, q));
+    }
     const scored: [string, number][] = [];
     for (const [a, rec] of this.pos) {
       const age = rec.t === null ? ALT_UNKNOWN_AGE_MS : now - rec.t;
       if (age < ALT_MIN_AGE_MS || this.retryAt.has(a) || !o.inBook(a)) continue;
-      let ntl = 0;
-      for (const [c, [szi, entryPx]] of Object.entries(rec.p)) {
-        if (c === o.exclude) continue;
-        ntl += Math.abs(szi) * (entryPx > 0 ? entryPx : (this.lastPx.get(c)?.px ?? 0));
+      let share = 0;
+      for (const [c, q] of Object.entries(rec.p)) {
+        const total = c === o.exclude ? 0 : (totals.get(c) ?? 0);
+        if (total > 0) share += ntlOf(c, q) / total;
       }
-      if (ntl > 0) scored.push([a, age * Math.sqrt(ntl)]);
+      if (share > 0) scored.push([a, age * Math.sqrt(share)]);
     }
     return scored
       .sort((x, y) => y[1] - x[1])
