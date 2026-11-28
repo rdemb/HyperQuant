@@ -62,3 +62,6 @@ backend/deploy/scanner.env
 
 # Wyniki pomiaru układu (npm run ui:check)
 ui-check/
+
+# Lokalne sekrety wrangler dev (workers/*)
+.dev.vars

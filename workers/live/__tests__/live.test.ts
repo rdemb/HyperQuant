@@ -92,16 +92,21 @@ describe('przekaźnik ogona — paczka z tokenem, odczyt publiczny', () => {
 });
 
 describe('kanał na żywo: pliki skanera do przeglądarek przez WebSocket', () => {
-  /** Gniazdo-atrapa: zapisane wiadomości jako listy [nazwa, JSON]. */
+  /** Gniazdo-atrapa: zapisane wiadomości jako listy [nazwa, JSON]; znacznik jak w Cloudflare (kopia strukturalna). */
   function socket() {
     const got: [string, unknown][][] = [];
+    let attachment: unknown = null;
     const ws: LiveSocket & { got: typeof got } = {
       got,
-      send: (d) => got.push(decodeTailFrames(new Uint8Array(d as Uint8Array))!.map(([n, b]) => [n, JSON.parse(gunzipSync(b).toString('utf8'))])),
+      send: (d) => void got.push(decodeTailFrames(new Uint8Array(d as Uint8Array))!.map(([n, b]) => [n, JSON.parse(gunzipSync(b).toString('utf8'))])),
       close: () => {},
+      serializeAttachment: (v) => (attachment = structuredClone(v)),
+      deserializeAttachment: () => attachment,
     };
     return ws;
   }
+  /** Same pliki skanera z wiadomości (bez ramki pulsu). */
+  const filesIn = (msg: [string, unknown][]) => msg.filter(([n]) => n.startsWith('f:'));
   function liveObject(clock = { t: Date.UTC(2026, 10, 28, 14, 0, 0) }) {
     const sockets: LiveSocket[] = [];
     const state: LiveState = { acceptWebSocket: (ws) => sockets.push(ws), getWebSockets: () => sockets };
@@ -125,10 +130,10 @@ describe('kanał na żywo: pliki skanera do przeglądarek przez WebSocket', () =
     const res = await connect(obj);
     expect(res.headers.get('x-upgraded')).toBe('1');
     await connect(obj);
-    expect(made[0].got).toEqual([[['f:liq-tape/BTC.json', { asOf: 1, n: 1 }], ['f:whales.json', { asOf: 1 }]]]);
+    expect(made[0].got.map(filesIn)).toEqual([[['f:liq-tape/BTC.json', { asOf: 1, n: 1 }], ['f:whales.json', { asOf: 1 }]]]);
     // Ten sam plik ponownie — bez wiadomości; zmieniony — jedna wiadomość z nim samym do obu gniazd
     await putTo(obj, [['f:whales.json', gz({ asOf: 1 })], ['f:liq-tape/BTC.json', gz({ asOf: 2, n: 3 })]]);
-    for (const s of made) expect(s.got.at(-1)).toEqual([['f:liq-tape/BTC.json', { asOf: 2, n: 3 }]]);
+    for (const s of made) expect(filesIn(s.got.at(-1)!)).toEqual([['f:liq-tape/BTC.json', { asOf: 2, n: 3 }]]);
     expect(made[0].got).toHaveLength(2);
     // Ogon rynku dalej przez GET, pliki nie mieszają się z ogonami
     expect((await obj.fetch(new Request('https://tail/BTC'))).status).toBe(200);
@@ -141,7 +146,7 @@ describe('kanał na żywo: pliki skanera do przeglądarek przez WebSocket', () =
     await putTo(obj, [['f:status.json', gz({ asOf: 1 })]]);
     clock.t += STALE_MS + 1;
     await connect(obj);
-    expect(made[0].got).toEqual([]);
+    expect(made[0].got.map(filesIn)).toEqual([[]]);
     while (sockets.length < MAX_SOCKETS) sockets.push(socket());
     expect((await connect(obj)).status).toBe(503);
     expect((await new LiveTail(undefined, undefined, () => clock.t).fetch(new Request('https://x/v1/live'))).status).toBe(503);
@@ -151,9 +156,95 @@ describe('kanał na żywo: pliki skanera do przeglądarek przez WebSocket', () =
     const { env: e } = env();
     expect((await handle(new Request(`${URL_}/v1/live`), e)).status).toBe(426);
     expect((await handle(new Request(`${URL_}/v1/live`, { method: 'POST' }), e)).status).toBe(405);
-    const seen: string[] = [];
-    const fwd: Env = { ...e, TAIL: { idFromName: (n) => n, get: () => ({ fetch: async (r) => (seen.push(new URL(r.url).pathname), new Response(null, { status: 204 })) }) } };
-    expect((await handle(new Request(`${URL_}/v1/live`, { headers: { upgrade: 'websocket' } }), fwd)).status).toBe(204);
-    expect(seen).toEqual(['/v1/live']);
+    const seen: URL[] = [];
+    const fwd: Env = { ...e, TAIL: { idFromName: (n) => n, get: () => ({ fetch: async (r) => (seen.push(new URL(r.url)), new Response(null, { status: 204 })) }) } };
+    // Lokalizacja z `cf` Cloudflare zaokrąglona do komórki 2°; podrobione pola w adresie przeglądarki pominięte
+    const req = Object.assign(new Request(`${URL_}/v1/live?src=google&cc=US&tag=x`, { headers: { upgrade: 'websocket' } }), {
+      cf: { country: 'PL', latitude: '52.2297', longitude: '21.0122', city: 'Warsaw' },
+    });
+    expect((await handle(req, fwd)).status).toBe(204);
+    expect(seen.map((u) => u.pathname)).toEqual(['/v1/live']);
+    expect(JSON.parse(seen[0].searchParams.get('tag')!)).toEqual({ cell: [52, 22], cc: 'PL', src: 'google' });
+    const anon = Object.assign(new Request(`${URL_}/v1/live?src=x&anon=1`, { headers: { upgrade: 'websocket' } }), { cf: { country: 'PL', latitude: '52', longitude: '21' } });
+    await handle(anon, fwd);
+    expect(seen[1].searchParams.get('tag')).toBe('null');
+  });
+});
+
+describe('puls: obecność otwartych kart bez identyfikatorów', () => {
+  const MIN = 60_000;
+  type Sock = LiveSocket & { got: [string, unknown][][]; open: boolean };
+  function setup() {
+    const clock = { t: Date.UTC(2026, 10, 28, 15, 0, 10) };
+    const sockets: Sock[] = [];
+    const state: LiveState = { acceptWebSocket: (ws) => sockets.push(ws as Sock), getWebSockets: () => sockets.filter((s) => s.open) };
+    const sock = (): Sock => {
+      let a: unknown = null;
+      const got: [string, unknown][][] = [];
+      return {
+        got,
+        open: true,
+        send: (d) => void got.push(decodeTailFrames(new Uint8Array(d as Uint8Array))!.map(([n, b]) => [n, JSON.parse(gunzipSync(b).toString('utf8'))])),
+        close: () => {},
+        serializeAttachment: (v) => (a = structuredClone(v)),
+        deserializeAttachment: () => a,
+      };
+    };
+    const runtime: LiveRuntime = { pair: () => [sock(), sock()], upgraded: () => new Response(null, { status: 200 }) };
+    const obj = new LiveTail(state, undefined, () => clock.t, runtime);
+    const connect = (tag: unknown) => obj.fetch(new Request(`https://tail/v1/live?tag=${encodeURIComponent(typeof tag === 'string' ? tag : JSON.stringify(tag))}`));
+    const putTail = () => obj.fetch(new Request('https://tail/', { method: 'PUT', body: new Uint8Array(encodeTailFrames([['BTC', gz({ v: 1 })]])) }));
+    /** Ostatnia ramka pulsu otrzymana przez gniazdo (albo null) */
+    const pulse = (s: Sock) => (s.got.flat().filter(([n]) => n === 'p:presence').at(-1)?.[1] ?? null) as Record<string, unknown> | null;
+    return { clock, sockets, obj, connect, putTail, pulse };
+  }
+  const PL = { cell: [52, 22], cc: 'PL', src: 'google' };
+
+  it('migawka nowej karty niesie obecność; karta z GPC i zły znacznik liczą się tylko do „online”', async () => {
+    const { sockets, connect, pulse } = setup();
+    await connect(PL);
+    expect(pulse(sockets[0])).toMatchObject({ v: 1, online: 1, recent: 1, cells: [[52, 22, 1]], countries: [['PL', 1]], sources: [['google', 1]] });
+    await connect(null);
+    await connect('{"cell":[1,2,3],"cc":"PL","src":"google"}');
+    await connect('nie-json');
+    expect(pulse(sockets[3])).toMatchObject({ online: 4, recent: 4, cells: [[52, 22, 1]], countries: [['PL', 1]], sources: [['google', 1]] });
+  });
+
+  it('paczka skanera rozsyła obecność tylko po zmianie: nowa karta, zamknięta karta, kolejna minuta', async () => {
+    const { clock, sockets, connect, putTail, pulse } = setup();
+    await connect(PL);
+    await connect({ cell: [40, -74], cc: 'US', src: 'x' });
+    await putTail();
+    const first = sockets[0].got.length;
+    expect(pulse(sockets[0])).toMatchObject({ online: 2, countries: [['PL', 1], ['US', 1]] });
+    clock.t += 5000;
+    await putTail();
+    expect(sockets[0].got.length).toBe(first);
+    sockets[1].open = false;
+    clock.t += 5000;
+    await putTail();
+    expect(sockets[0].got.length).toBe(first + 1);
+    expect(pulse(sockets[0])).toMatchObject({ online: 1, recent: 2, countries: [['PL', 1]] });
+    // Następna minuta przesuwa wykres minutowy — jedna wiadomość, nawet bez zmiany liczby kart
+    clock.t += MIN;
+    await putTail();
+    expect(sockets[0].got.length).toBe(first + 2);
+  });
+
+  it('wykres minutowy: 30 minut, najwięcej kart w każdej, minuta bez pomiaru — null; połączenia starsze niż 30 min wypadają', async () => {
+    const { clock, sockets, connect, putTail, pulse } = setup();
+    await connect(PL);
+    await connect(PL);
+    await putTail();
+    sockets[1].open = false;
+    clock.t += 2 * MIN;
+    await putTail();
+    const spark = pulse(sockets[0])!.spark as (number | null)[];
+    expect(spark).toHaveLength(30);
+    expect(spark.slice(-3)).toEqual([2, null, 1]);
+    expect(spark.slice(0, 27).every((v) => v === null)).toBe(true);
+    clock.t += 29 * MIN;
+    await putTail();
+    expect(pulse(sockets[0])).toMatchObject({ online: 1, recent: 1 });
   });
 });

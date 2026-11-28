@@ -58,6 +58,8 @@ import { zainstalujSwiatloSzkla } from '../ui/swiatloSzkla';
 import { zapiszNic } from './nic';
 import { przelaczSzyne, ustawSzyne, useSzynaUkryta } from './szyna';
 import { CoNowego, Kurtyna, LadowanieWidoku } from './Efekty';
+import { PulsPigulka } from './Puls';
+import { ensureLive } from '../state/usePublished';
 
 zainstalujSwiatloSzkla();
 
@@ -825,6 +827,8 @@ export const AppShell: React.FC = () => {
   const linkedMarket = useSyncExternalStore(subscribeHash, activeChartMarket);
   // Nić kontekstu: pełny adres ostatniego widoku pracy (rynek, interwał, nagranie, obserwacja) do powrotu z Dziś
   const adres = useSyncExternalStore(subscribeHash, () => window.location.hash);
+  // Kanał na żywo z każdego widoku (puls liczy otwarte karty), nie tylko z widoków z danymi skanera
+  useEffect(() => ensureLive(), []);
   useEffect(() => {
     zapiszNic(adres, Date.now());
   }, [adres]);
@@ -973,6 +977,7 @@ export const AppShell: React.FC = () => {
                 className="hidden sm:inline-flex lg:hidden items-center justify-center gap-1.5 min-h-10 min-w-10 px-2 rounded-xl border border-line text-xs font-medium text-ink-1 hover:bg-surface-2">
                 <PanelsTopLeft size={16} aria-hidden="true" /><span className="hidden md:inline">{STANOWISKO.label}</span>
               </ViewLink>
+              <PulsPigulka />
               {!orderFlow && !otherChartMarket && !replay && <Badge tone={STATUS_TONE[feed.dataStatus]} title={STATUS_TITLE[feed.dataStatus]} testId="data-status">
                 {feed.dataStatus}
               </Badge>}

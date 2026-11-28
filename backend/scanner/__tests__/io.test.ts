@@ -211,6 +211,7 @@ describe('Scanner — cykl skanu i publikacji', () => {
         ['BTC', eth],
         ['../x', eth],
       ],
+      extraMapsWhy: () => ({ ETH: { why: null }, SOL: { why: 'coverage', share: 0.2 } }),
     });
     await scanner.scanDue(10);
     expect(await scanner.publish()).toBe(true);
@@ -218,6 +219,7 @@ describe('Scanner — cykl skanu i publikacji', () => {
     expect(JSON.parse(readFileSync(join(out, 'liq-map/BTC.json'), 'utf8')).coin).toBe('BTC'); // mapa skanera nienadpisana
     expect(readdirSync(out)).not.toContain('x.json');
     expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMaps).toEqual(['ETH']);
+    expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMapWhy).toEqual({ ETH: { why: null }, SOL: { why: 'coverage', share: 0.2 } });
   });
 
   it('błąd map innych rynków nie wstrzymuje publikacji; bez haka status bez pola liqMaps', async () => {

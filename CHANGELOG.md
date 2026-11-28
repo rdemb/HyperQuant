@@ -4,6 +4,16 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Diagnoza map M1 w status.json (2026-11-28)
+<!-- co-nowego: ukryj -->
+- `status.json` podaje `liqMapWhy`: dla każdego rynku głównego powód braku mapy likwidacji (`price` — brak transakcji z taśmy w 5 min, `oi` — brak świeżego OI, `positions`, `coverage`, `age` — próg) oraz liczby samej mapy: pokrycie, medianę wieku ważoną nominałem i liczbę pozycji. Pomiar M0 (`markets`) liczy też rozmiary pozycji ze stanu sprzed v2.8.3, które nie mają ceny wejścia, a mapa pomija je do kolejnego odczytu konta, więc pokrycie mapy może być niższe niż w M0. Nowe pole pokazuje tę różnicę wprost.
+
+### Puls HyperQuant: mapa otwartych kart na żywo (2026-11-28)
+<!-- co-nowego: grupa=blog | pl=Puls HyperQuant: kto jest teraz na stronie | en=HyperQuant pulse: who is on the site right now -->
+- W nagłówku jest licznik otwartych kart HyperQuant. Kliknięcie otwiera Puls: mapę sesji z siatką heksów lądu, nocą i granicą dnia, giełdami trzech sesji dnia (Azja, Londyn, Nowy Jork) i miejscami, w których ktoś ma teraz otwartą stronę. Obok liczba połączeń z 30 min, wykres minutowy, kraje i źródła wejść.
+- Bez kont, ciasteczek i identyfikatorów. Każda karta ma jedno połączenie z kanałem na żywo, a przekaźnik przypisuje mu tylko komórkę siatki ok. 200 km z przybliżonej lokalizacji Cloudflare, kraj i kategorię źródła wejścia (np. X, Google, bezpośrednio). Adres IP nie jest zapisywany, a znacznik znika z zamknięciem karty. Przeglądarka z Global Privacy Control liczy się tylko do liczby kart. Liczymy karty, nie osoby.
+- Bez dodatkowych kosztów: przekaźnik liczy obecność przy paczce skanera, która i tak przychodzi co 5 s, i wysyła ją kartom tylko po zmianie. Metoda i ograniczenia są w Rodowodzie danych.
+
 ### Dane skanera na żywo w przeglądarce (2026-11-28)
 <!-- co-nowego: grupa=skaner | pl=Dane skanera na żywo, bez czekania na publikację | en=Scanner data live, without the publishing wait -->
 - Taśma likwidacji, wieloryby, kohorty, mapy i status skanera trafiają do otwartej strony kilka sekund po zapisie na serwerze, a nie po kilku minutach. Dotąd każdy plik szedł przez repo danych (wysyłka co 2 min) i pamięć CDN (do 5 min), a strona sprawdzała go co minutę: razem nawet ok. 9 min. Teraz opóźnienie wyznacza takt zapisu skanera (domyślnie 60 s).

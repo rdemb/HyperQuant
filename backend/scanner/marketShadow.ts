@@ -110,6 +110,18 @@ export function publishableMap(m: LiqMap): boolean {
   return m.coverage.share >= M1_MIN_SHARE && m.ageMin.ntlP50 <= M1_MAX_AGE_MIN && m.coverage.positions >= M1_MIN_POSITIONS;
 }
 
+/**
+ * Dlaczego rynek główny nie ma mapy M1 (null — ma): `price` — brak transakcji z taśmy w ostatnich 5 min, `oi` — brak
+ * świeżego OI z rejestru, `positions` — za mało pozycji ze znanym czasem odczytu i ceną wejścia, `coverage` / `age` —
+ * próg pokrycia albo świeżości. Liczby samej mapy (nie pomiaru M0): pokrycie, mediana wieku ważona nominałem, pozycje.
+ */
+export interface M1Diag {
+  why: 'price' | 'oi' | 'positions' | 'coverage' | 'age' | null;
+  share: number | null;
+  ageMin: number | null;
+  positions: number;
+}
+
 /** Pozycja konta w rynku: [szi ze znakiem, cena wejścia, cena likwidacji albo null]; cena wejścia 0 = stan sprzed tego pola */
 export type PosTuple = [number, number, number | null];
 
@@ -300,16 +312,42 @@ export class MarketShadow {
     return { ...buildLiqMap(positions, { coin, markPx: last.px, oiBtc: oi, asOf: now, addresses: o.addresses, ctxAt: last.t }), method: M1_METHOD };
   }
 
-  /** Mapy M1 rynków głównych spełniających progi publikacji (bez `exclude` — rynek skanera ma własną mapę), w kolejności rynków. */
+  /**
+   * Mapy M1 rynków głównych spełniających progi publikacji (bez `exclude` — rynek skanera ma własną mapę), w kolejności
+   * rynków; diagnoza każdego rynku głównego trafia do `lastMapDiag` (status: `liqMapWhy`).
+   */
   maps(now: number, o: { inBook: (addr: string) => boolean; addresses: number; exclude: string }): [string, LiqMap][] {
     const out: [string, LiqMap][] = [];
+    const diag: Record<string, M1Diag> = {};
+    const none = { share: null, ageMin: null, positions: 0 };
     for (const c of this.coins) {
-      if (c === o.exclude) continue;
+      if (c === o.exclude || !this.mainSet.has(c)) continue;
+      const last = this.lastPx.get(c);
+      if (!last || now - last.t > PRICE_MAX_AGE_MS) {
+        diag[c] = { why: 'price', ...none };
+        continue;
+      }
+      if (!(this.oi && now - this.oi.at <= OI_MAX_AGE_MS && this.oi.byCoin[c] > 0)) {
+        diag[c] = { why: 'oi', ...none };
+        continue;
+      }
       const m = this.liqMap(c, now, o);
-      if (m && publishableMap(m)) out.push([c, m]);
+      if (!m) {
+        diag[c] = { why: 'positions', ...none };
+        continue;
+      }
+      const d = { share: round4(m.coverage.share), ageMin: Math.round(m.ageMin.ntlP50 * 10) / 10, positions: m.coverage.positions };
+      const why =
+        m.coverage.positions < M1_MIN_POSITIONS ? 'positions' : m.coverage.share < M1_MIN_SHARE ? 'coverage' : m.ageMin.ntlP50 > M1_MAX_AGE_MIN ? 'age' : null;
+      diag[c] = { why, ...d };
+      if (publishableMap(m)) out.push([c, m]);
     }
+    this.lastMapDiag = diag;
     return out;
   }
+
+  /** Diagnoza map M1 z ostatniego wywołania `maps` (rynek → powód i liczby mapy). */
+  lastMapDiag: Record<string, M1Diag> = {};
 
   toJSON(): ShadowJson {
     return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi };

@@ -53,6 +53,8 @@ export interface ScannerDeps {
   extraStatus?: (asOf: number, coverage: number) => object;
   /** Mapy likwidacji innych rynków (etap M1, tylko spełniające progi publikacji); lista rynków trafia do `status.liqMaps` */
   extraMaps?: (asOf: number) => [string, LiqMap][];
+  /** Diagnoza map M1 z ostatniego `extraMaps` (rynek → powód braku mapy i jej liczby) — do `status.liqMapWhy` */
+  extraMapsWhy?: () => Record<string, unknown>;
 }
 
 /**
@@ -204,6 +206,7 @@ export class Scanner {
         console.error(`[skaner] błąd map likwidacji innych rynków: ${String(e)}`);
       }
       Object.assign(status, { liqMaps: extraMaps.map(([c]) => c) });
+      if (this.d.extraMapsWhy) Object.assign(status, { liqMapWhy: this.d.extraMapsWhy() });
     }
     let cohortsJson: string | null = null;
     if (this.d.cohorts) {

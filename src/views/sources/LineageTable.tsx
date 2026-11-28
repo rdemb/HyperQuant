@@ -1016,6 +1016,23 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         kinds: ['LIVE'],
         refresh: tr('potok · co 10 min', 'pipeline · every 10 min'),
       },
+      {
+        metric: tr('Puls HyperQuant: otwarte karty, kraje, źródła wejść', 'HyperQuant pulse: open tabs, countries, visit sources'),
+        source: tr(
+          'Przekaźnik na żywo (Cloudflare Worker): gniazda kanału na żywo; przybliżona lokalizacja z obiektu cf Cloudflare; document.referrer w przeglądarce',
+          'Live relay (Cloudflare Worker): live-channel sockets; approximate location from the Cloudflare cf object; document.referrer in the browser'
+        ),
+        method: tr(
+          'Jedno gniazdo = jedna otwarta karta (nie osoba). Znacznik gniazda: komórka siatki 2° (~200 km), kod kraju, kategoria źródła; bez adresu IP i identyfikatorów, do zamknięcia karty. Global Privacy Control: tylko liczba kart. „30 min”: połączenia otwarte w oknie; wykres: najwięcej kart w każdej minucie z pomiarów przy paczkach skanera (co 5 s)',
+          'One socket = one open tab (not a person). Socket tag: 2° grid cell (~200 km), country code, source category; no IP address or identifiers, until the tab closes. Global Privacy Control: tab count only. “30 min”: connections opened in the window; chart: peak tabs in each minute from samples taken with scanner bundles (every 5 s)'
+        ),
+        kinds: ['LIVE'],
+        refresh: tr('przy zmianie, najwyżej co 5 s', 'on change, at most every 5 s'),
+        caveat: tr(
+          'VPN i sieci firmowe pokazują lokalizację swojego serwera; licznik 30 min i wykres zerują się po restarcie przekaźnika',
+          'VPNs and corporate networks show their server’s location; the 30-min count and chart reset when the relay restarts'
+        ),
+      },
     ],
   },
   {
