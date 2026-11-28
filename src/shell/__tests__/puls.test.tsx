@@ -43,6 +43,10 @@ describe('Puls: pigułka i okno', () => {
     expect(karty.match(/<path/g)).toHaveLength(2);
     for (const s of ['Polska', 'Stany Zjednoczone', 'Bezpośrednio', 'Asystenci AI', 'X', 'Azja', 'Londyn', 'Nowy Jork', 'nie osoby', 'Global Privacy Control']) expect(html).toContain(s);
     expect(html).toContain('data-aktywna');
+    // Każde miejsce z kartami ma pulsujący pierścień; giełdy to romby z etykietą od strony oceanu (Londyn w lewo)
+    expect(html.match(/<g class="hq-puls-pingi">([\s\S]*?)<\/g>/)![1].match(/<circle/g)).toHaveLength(2);
+    expect(html).toMatch(/data-strona="left"[^>]*>[\s\S]*?Londyn/);
+    expect(html).toContain('otwarte karty (okolica ok. 200 km)');
   });
 
   it('okno bez pulsu: komunikat zamiast liczb', () => {

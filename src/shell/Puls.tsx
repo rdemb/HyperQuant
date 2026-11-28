@@ -6,7 +6,7 @@ import { locale, tr } from '../i18n';
 import { usePresence } from '../state/presence';
 import { fmtNum } from '../ui';
 import type { Presence, Source } from '../utils/presence';
-import { COLS, LAND, MAP_H, MAP_W, hexLatLon, hexOf, hexPath, isNight, project, subsolar, terminatorPath } from '../utils/sessionMap';
+import { COLS, LAND, MAP_H, MAP_W, hexCenter, hexLatLon, hexOf, hexPath, isNight, project, subsolar, terminatorPath } from '../utils/sessionMap';
 import { useNow } from './dzien';
 import './puls.css';
 
@@ -35,12 +35,17 @@ const SOURCE_LABEL: Record<Source, string> = {
   other: tr('Inne strony', 'Other sites'),
 };
 
-/** Giełdy otwierające sesje dnia tradera (granice: `core/sessions`). */
-const EXCHANGES: { id: SessionId; lat: number; lon: number }[] = [
-  { id: 'asia', lat: 35.68, lon: 139.69 },
-  { id: 'london', lat: 51.51, lon: -0.13 },
-  { id: 'ny', lat: 40.71, lon: -74.01 },
+/**
+ * Giełdy otwierające sesje dnia tradera (granice: `core/sessions`). Etykieta od strony oceanu: nie zasłania lądu, na którym
+ * są karty (Londyn w lewo nad Atlantyk — po prawej jest kontynentalna Europa, Tokio w dół nad Pacyfik).
+ */
+const EXCHANGES: { id: SessionId; lat: number; lon: number; side: 'left' | 'right' | 'below' }[] = [
+  { id: 'asia', lat: 35.68, lon: 139.69, side: 'below' },
+  { id: 'london', lat: 51.51, lon: -0.13, side: 'left' },
+  { id: 'ny', lat: 40.71, lon: -74.01, side: 'right' },
 ];
+/** Najwięcej pulsujących pierścieni (największe komórki) — animacja nie rośnie z liczbą miejsc. */
+const MAX_PINGS = 24;
 
 let regionNames: Intl.DisplayNames | null = null;
 function countryName(cc: string): string {
@@ -79,7 +84,9 @@ const MapaSesji: React.FC<{ p: Presence; minute: number }> = ({ p, minute }) => 
       if (h !== null) m.set(h, (m.get(h) ?? 0) + n);
     }
     const max = Math.max(1, ...m.values());
-    return [...m].map(([h, n]) => ({ d: hexPath(h, 0.94), o: 0.5 + 0.5 * Math.sqrt(n / max) }));
+    return [...m]
+      .sort((a, b) => b[1] - a[1])
+      .map(([h, n]) => ({ d: hexPath(h, 0.94), o: 0.5 + 0.5 * Math.sqrt(n / max), c: hexCenter(h % COLS, Math.floor(h / COLS)) }));
   }, [p]);
   const active = sessionAt(now).id;
   const places = new Set(p.cells.map(([lat, lon]) => `${lat},${lon}`)).size;
@@ -107,6 +114,12 @@ const MapaSesji: React.FC<{ p: Presence; minute: number }> = ({ p, minute }) => 
             <path key={i} d={c.d} fillOpacity={c.o} />
           ))}
         </g>
+        {/* Pierścień rozchodzący się od komórki: ludzie na mapie odróżniają się od znaczników giełd */}
+        <g className="hq-puls-pingi">
+          {cells.slice(0, MAX_PINGS).map((c, i) => (
+            <circle key={i} cx={c.c.x} cy={c.c.y} r={1.4} style={{ animationDelay: `${(i * 0.37) % 2.4}s` }} />
+          ))}
+        </g>
       </svg>
       {EXCHANGES.map((e) => {
         const { x, y } = project(e.lat, e.lon);
@@ -115,11 +128,10 @@ const MapaSesji: React.FC<{ p: Presence; minute: number }> = ({ p, minute }) => 
             key={e.id}
             className="hq-puls-gielda"
             data-aktywna={e.id === active || undefined}
-            // Giełda przy prawym brzegu (Tokio): etykieta po lewej stronie kropki, żeby nie wyszła poza mapę
-            data-lewo={x / MAP_W > 0.75 || undefined}
+            data-strona={e.side}
             style={{ left: `${(x / MAP_W) * 100}%`, top: `${((y + 1) / (MAP_H + 2)) * 100}%` }}
           >
-            <span className="hq-puls-gielda-kropka" aria-hidden="true" />
+            <span className="hq-puls-gielda-znak" aria-hidden="true" />
             <span className="hq-puls-gielda-nazwa">{SESSION_LABEL[e.id]}</span>
           </span>
         );
@@ -127,6 +139,18 @@ const MapaSesji: React.FC<{ p: Presence; minute: number }> = ({ p, minute }) => 
     </div>
   );
 };
+
+/** Legenda mapy: kropka ludzi i romb giełdy (te same kształty co na mapie). */
+const Legenda: React.FC = () => (
+  <p className="hq-puls-legenda">
+    <span>
+      <span className="hq-puls-kropka" aria-hidden="true" /> {tr('otwarte karty (okolica ok. 200 km)', 'open tabs (area of ~200 km)')}
+    </span>
+    <span>
+      <span className="hq-puls-gielda-znak" aria-hidden="true" /> {tr('giełda sesji; podświetlona — sesja trwa', 'session exchange; highlighted — session in progress')}
+    </span>
+  </p>
+);
 
 /** Słupki: najwięcej otwartych kart w każdej z ostatnich 30 minut; minuta bez pomiaru — kreska. */
 const Minuty: React.FC<{ spark: (number | null)[] }> = ({ spark }) => {
@@ -237,6 +261,7 @@ export const PulsOkno: React.FC<{ onClose: () => void }> = ({ onClose }) => {
               </div>
             </div>
             <MapaSesji p={live} minute={Math.floor(now / 60_000)} />
+            <Legenda />
             <p className="mt-2 text-[12px] text-ink-2">
               {tr('Trwa sesja', 'In session:')} <strong className="text-ink-1">{SESSION_LABEL[session.id]}</strong>
               {tr(` do ${hhmm.format(session.end)} (Twój czas).`, ` until ${hhmm.format(session.end)} (your time).`)}{' '}

@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Puls: czytelniejsza mapa (2026-11-28)
+<!-- co-nowego: ukryj -->
+- Giełdy sesji są na mapie pustymi rombami, a otwarte karty świecącymi heksami z pulsującym pierścieniem. Wcześniej oba miały ten sam kolor i znacznik trwającej sesji (Nowy Jork) wyglądał jak użytkownik. Pod mapą jest legenda.
+- Etykiety giełd stoją od strony oceanu: Londyn w lewo nad Atlantyk, Tokio pod spodem nad Pacyfikiem. Etykieta Londynu zasłaniała wcześniej Niemcy i Polskę, gdzie jest najwięcej kart.
+- Szerokość okna wynika z ekranu, nie z treści, więc na wąskim telefonie okno nie wychodzi poza ekran.
+
 ### Diagnoza map M1 w status.json (2026-11-28)
 <!-- co-nowego: ukryj -->
 - `status.json` podaje `liqMapWhy`: dla każdego rynku głównego powód braku mapy likwidacji (`price` — brak transakcji z taśmy w 5 min, `oi` — brak świeżego OI, `positions`, `coverage`, `age` — próg) oraz liczby samej mapy: pokrycie, medianę wieku ważoną nominałem i liczbę pozycji. Pomiar M0 (`markets`) liczy też rozmiary pozycji ze stanu sprzed v2.8.3, które nie mają ceny wejścia, a mapa pomija je do kolejnego odczytu konta, więc pokrycie mapy może być niższe niż w M0. Nowe pole pokazuje tę różnicę wprost.
