@@ -1,7 +1,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { encodeTailFrames } from '../../../src/utils/tailFrames.ts';
-import { type Env, type LiveRuntime, type LiveSocket, type LiveState, LiveTail, MAX_BUNDLE, MAX_BYTES, MAX_SOCKETS, STALE_MS, handle } from '../src/tail.ts';
+import { type Env, type LiveRuntime, type LiveSocket, type LiveState, LiveTail, MAX_BUNDLE, MAX_BYTES, MAX_SOCKETS, STALE_MS, handle, recordClock } from '../src/tail.ts';
 import { decodeTailFrames } from '../../../src/utils/tailFrames.ts';
 
 const TOKEN = 'a'.repeat(64);
@@ -81,6 +81,26 @@ describe('przekaźnik ogona — paczka z tokenem, odczyt publiczny', () => {
     expect((await handle(get('BTC'), e)).status).toBe(200);
     clock.t += 1;
     expect((await handle(get('BTC'), e)).status).toBe(404);
+  });
+
+  it('zegar: ostatni wynik każdego workflow publicznie pod GET /v1/clock; zapis tylko z Workera (z zewnątrz 405)', async () => {
+    const { env: e, names } = env();
+    expect(await (await handle(new Request(`${URL_}/v1/clock`), e)).json()).toEqual([]);
+    const at = Date.UTC(2026, 10, 29, 9, 0, 0);
+    await recordClock(e, { workflow: 'ledger-verify.yml', at, status: 204, note: null });
+    await recordClock(e, { workflow: 'data-health.yml', at, status: 403, note: 'Resource not accessible by personal access token' });
+    await recordClock(e, { workflow: 'data-health.yml', at: at + 30 * 60_000, status: 204, note: null });
+    const res = await handle(new Request(`${URL_}/v1/clock`), e);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.json()).toEqual([
+      { workflow: 'data-health.yml', at: at + 30 * 60_000, status: 204, note: null },
+      { workflow: 'ledger-verify.yml', at, status: 204, note: null },
+    ]);
+    expect(names()).toEqual(['tails']);
+    const forged = JSON.stringify({ workflow: 'data-health.yml', at, status: 204, note: null });
+    expect((await handle(new Request(`${URL_}/v1/clock`, { method: 'POST', body: forged }), e)).status).toBe(405);
+    // Nazwa rynku „clock” to nadal ogon (brak — 404), nie podgląd zegara
+    expect((await handle(get('clock'), e)).status).toBe(404);
   });
 
   it('OPTIONS: zgoda na GET z dowolnej strony (dane publiczne, bez ciasteczek)', async () => {

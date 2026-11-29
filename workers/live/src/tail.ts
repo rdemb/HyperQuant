@@ -1,5 +1,6 @@
 import { LIVE_FILE_NAME, LIVE_FILE_PREFIX, decodeTailFrames, encodeTailFrames } from '../../../src/utils/tailFrames.ts';
 import { PRESENCE_FRAME, PRESENCE_WINDOW_MIN, type Presence, type PresenceTag, aggregatePresence, isPresenceTag, presenceTag } from '../../../src/utils/presence.ts';
+import type { ClockRun } from './clock.ts';
 
 /**
  * Przekaźnik na żywo HyperQuant (Cloudflare Worker + Durable Object): gorący ogon nagrania skanera.
@@ -18,6 +19,9 @@ import { PRESENCE_FRAME, PRESENCE_WINDOW_MIN, type Presence, type PresenceTag, a
  * Cloudflare, kraj i kategorię źródła wejścia; adres IP nie jest zapisywany, znacznik znika z gniazdem. Obiekt liczy
  * obecność przy każdej paczce skanera (i tak przychodzi co 5 s — bez alarmów i dodatkowych żądań) i rozsyła ramkę
  * `p:presence` tylko po zmianie; nowa przeglądarka dostaje ją w migawce.
+ *
+ * Zegar zadań (`clock.ts`): wynik ostatniego wywołania każdego workflow trafia do obiektu i jest publiczny pod
+ * GET /v1/clock (status i komunikat GitHub, bez tokenu). Tylko w pamięci: po wdrożeniu pusty do najbliższego wyzwalacza.
  */
 
 export interface DurableStub {
@@ -47,6 +51,13 @@ const MAX_OPENED = 20_000;
 const OBJECT = 'tails';
 
 const reply = (status: number, body: string | null = null) => new Response(body, { status, headers: PUBLIC });
+/** Ścieżka zegara w obiekcie (ze znakiem „/”, więc nie zderza się z nazwą rynku z /v1/tail/:coin) */
+const CLOCK_PATH = '/v1/clock';
+
+/** Zapis wyniku zegara w obiekcie (z wyzwalacza czasowego Workera; z zewnątrz trasa przyjmuje tylko GET). */
+export function recordClock(env: Env, run: ClockRun): Promise<Response> {
+  return env.TAIL.get(env.TAIL.idFromName(OBJECT)).fetch(new Request(`https://tail${CLOCK_PATH}`, { method: 'POST', body: JSON.stringify(run) }));
+}
 const isGzip = (b: Uint8Array) => b.length >= 2 && b[0] === 0x1f && b[1] === 0x8b;
 
 /** Porównanie tokenów w czasie niezależnym od miejsca pierwszej różnicy. */
@@ -71,6 +82,10 @@ export async function handle(req: Request, env: Env): Promise<Response> {
     // Znacznik obecności liczony tu (obiekt `cf` jest w żądaniu Workera); do obiektu idzie sam znacznik, bez adresu IP
     const tag = presenceTag((req as Request & { cf?: unknown }).cf, new URL(req.url).searchParams);
     return stub().fetch(new Request(`https://tail/v1/live?tag=${encodeURIComponent(JSON.stringify(tag))}`, req));
+  }
+  if (path === CLOCK_PATH) {
+    if (req.method !== 'GET') return reply(405);
+    return stub().fetch(new Request(`https://tail${CLOCK_PATH}`, { method: 'GET' }));
   }
   if (path === '/v1/tails') {
     if (req.method !== 'PUT') return reply(405);
@@ -134,6 +149,8 @@ export class LiveTail {
   private readonly minutes = new Map<number, number>();
   /** Ostatnio rozesłana obecność (bez `asOf`) — rozsyłka tylko po zmianie */
   private sentPresence = '';
+  /** Workflow → ostatnie wywołanie zegara */
+  private readonly clock = new Map<string, ClockRun>();
 
   constructor(
     private readonly state?: LiveState,
@@ -173,6 +190,15 @@ export class LiveTail {
       // Zmiany jedną wiadomością do każdego gniazda (wysyłanie bezpłatne; zerwane gniazdo nie przerywa reszty)
       if (changed.length > 0) this.broadcast(encodeTailFrames(changed));
       return reply(204);
+    }
+    if (new URL(req.url).pathname === CLOCK_PATH) {
+      if (req.method === 'POST') {
+        const run = (await req.json()) as ClockRun;
+        this.clock.set(run.workflow, run);
+        return reply(204);
+      }
+      const runs = [...this.clock.values()].sort((a, b) => (a.workflow < b.workflow ? -1 : 1));
+      return new Response(JSON.stringify(runs), { headers: { ...PUBLIC, 'content-type': 'application/json' } });
     }
     if (new URL(req.url).pathname === '/v1/live') return this.live(req, t);
     const tail = this.tails.get(decodeURIComponent(new URL(req.url).pathname.slice(1)));

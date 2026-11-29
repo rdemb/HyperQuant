@@ -24,17 +24,41 @@ export interface ClockEnv {
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /**
- * Uruchamia workflow przypisany do wyzwalacza `cron` na gałęzi main. Zwraca status odpowiedzi GitHub (204 = przyjęte)
- * albo null, gdy nie ma czego uruchomić (nieznany wyzwalacz, brak tokenu albo repozytorium).
+ * Ostatnie uruchomienie zegara dla jednego workflow — publicznie pod GET /v1/clock (bez tokenu: sama odpowiedź GitHub),
+ * żeby odrzucone wywołanie było widać bez dziennika Cloudflare.
  */
-export async function onCron(cron: string, env: ClockEnv, fetchFn: typeof fetch = fetch): Promise<number | null> {
+export interface ClockRun {
+  workflow: string;
+  /** Chwila wywołania (ms) */
+  at: number;
+  /** Status odpowiedzi GitHub (204 — przyjęte), 0 — błąd sieci, null — brak tokenu albo repozytorium */
+  status: number | null;
+  /** Komunikat GitHub (pole `message`, np. „Bad credentials”) albo błąd sieci, do 200 znaków; przy 204 — null */
+  note: string | null;
+}
+
+const MAX_NOTE = 200;
+
+/** Komunikat do publicznego podglądu: jeden wiersz, przycięty, bez tokenu (gdyby trafił do treści błędu). */
+function clip(text: string, token: string): string {
+  return text.split(token).join('***').replace(/\s+/g, ' ').trim().slice(0, MAX_NOTE);
+}
+
+/**
+ * Uruchamia workflow przypisany do wyzwalacza `cron` na gałęzi main. Zwraca wynik do podglądu albo null przy nieznanym
+ * wyzwalaczu; bez tokenu albo repozytorium — wynik ze statusem null (zegar milczy, zostaje harmonogram GitHub).
+ */
+export async function onCron(cron: string, env: ClockEnv, fetchFn: typeof fetch = fetch, now: () => number = Date.now): Promise<ClockRun | null> {
   const workflow = CLOCK[cron];
-  if (!workflow || !env.GH_DISPATCH_TOKEN || !env.GH_REPO || !REPO.test(env.GH_REPO)) return null;
+  if (!workflow) return null;
+  const at = now();
+  const token = env.GH_DISPATCH_TOKEN ?? '';
+  if (!token || !env.GH_REPO || !REPO.test(env.GH_REPO)) return { workflow, at, status: null, note: 'brak sekretu GH_DISPATCH_TOKEN albo zmiennej GH_REPO' };
   try {
     const res = await fetchFn(`https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${workflow}/dispatches`, {
       method: 'POST',
       headers: {
-        authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`,
+        authorization: `Bearer ${token}`,
         accept: 'application/vnd.github+json',
         'x-github-api-version': '2022-11-28',
         'content-type': 'application/json',
@@ -43,10 +67,19 @@ export async function onCron(cron: string, env: ClockEnv, fetchFn: typeof fetch 
       },
       body: JSON.stringify({ ref: 'main' }),
     });
-    if (res.status !== 204) console.error(`[zegar] ${workflow}: GitHub odpowiedział ${res.status}`);
-    return res.status;
+    if (res.status === 204) return { workflow, at, status: 204, note: null };
+    let message: unknown = null;
+    try {
+      message = ((await res.json()) as { message?: unknown }).message;
+    } catch {
+      // treść bez JSON
+    }
+    const note = typeof message === 'string' ? clip(message, token) : null;
+    console.error(`[zegar] ${workflow}: GitHub odpowiedział ${res.status}${note ? ` (${note})` : ''}`);
+    return { workflow, at, status: res.status, note };
   } catch (e) {
-    console.error(`[zegar] ${workflow}: ${String(e)}`);
-    return 0;
+    const note = clip(String(e), token);
+    console.error(`[zegar] ${workflow}: ${note}`);
+    return { workflow, at, status: 0, note };
   }
 }

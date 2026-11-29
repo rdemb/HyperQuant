@@ -42,6 +42,12 @@ export const LIVE_MAX_AGE_S = 120;
  */
 export const ALT_MIN_SCANS = 30;
 export const LIVE_FILE = 'ogon na żywo (przekaźnik, BTC)';
+/**
+ * Zegar zadań w przekaźniku (workers/live/src/clock.ts, GET /v1/clock): ostatnia odpowiedź GitHub na uruchomienie
+ * każdego workflow. Alarm tylko przy 4xx — błędzie konfiguracji (token wygasł, bez uprawnienia Actions albo repozytorium);
+ * błąd sieci i 5xx GitHub mijają same przy następnym wyzwalaczu.
+ */
+export const CLOCK_FIXES = 'popraw token GH_DISPATCH_TOKEN (Actions: Read and write, repozytorium HyperQuant, data ważności) i uruchom „Deploy live relay”';
 export const LIMITS = {
   /** Publikacja co 2 min (+ do 5 min pamięci podręcznej CDN) — 30 min to jednoznaczna awaria */
   maxAgeMin: 30,
@@ -179,6 +185,14 @@ export function assessHealth(input, nowMs, limits = LIMITS, ntlLagOn) {
     }
   }
 
+  if (Array.isArray(input.clock) && input.clock.length > 0) {
+    facts.push({ label: 'Zegar zadań (Cloudflare)', value: input.clock.map((r) => `${r.workflow} ${r.status ?? 'bez tokenu'}`).join(', ') });
+    for (const r of input.clock) {
+      if (typeof r.status === 'number' && r.status >= 400 && r.status < 500)
+        problems.push(`zegar zadań: GitHub odrzucił uruchomienie ${r.workflow} (${r.status}${r.note ? `: ${r.note}` : ''}) — ${CLOCK_FIXES}`);
+    }
+  }
+
   if (input.verify && typeof input.verify === 'object') {
     // Weryfikacja stoi (limit czasu, brak przebiegów) albo wykryła niezgodność — znaczek wtedy też jest czerwony
     if (typeof input.verify.at === 'number') facts.push({ label: 'Wiek niezależnej weryfikacji dziennika', value: `${Math.round((nowMs - input.verify.at) / (60 * MIN))} h` });
@@ -261,6 +275,18 @@ async function fetchLive(live, raw) {
   return JSON.parse(text);
 }
 
+/** Wyniki zegara zadań z przekaźnika; stary przekaźnik bez tej trasy albo błąd — null (bez oceny, to tylko podgląd). */
+async function fetchClock(live) {
+  try {
+    const res = await fetch(`${live.replace(/\/+$/, '')}/v1/clock`, { signal: AbortSignal.timeout(20_000), headers: { 'cache-control': 'no-cache' } });
+    if (!res.ok) return null;
+    const runs = await res.json();
+    return Array.isArray(runs) ? runs.filter((r) => r && typeof r.workflow === 'string') : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Pobiera publiczne pliki skanera i składa wejście dla `assessHealth` (także strażnik na serwerze — scripts/watchdog.mjs).
  * `live` — adres przekaźnika na żywo (zmienna LIVE_URL); pusty = bez sprawdzania ogona.
@@ -270,6 +296,7 @@ export async function fetchInput(base = DATA_BASE, live = process.env.LIVE_URL ?
   const errors = {};
   const json = {};
   let liveTail = null;
+  let clock = null;
   await Promise.all([
     ...(live
       ? [
@@ -277,6 +304,7 @@ export async function fetchInput(base = DATA_BASE, live = process.env.LIVE_URL ?
             (v) => (liveTail = v),
             (e) => (errors[LIVE_FILE] = e instanceof Error ? e.message : String(e))
           ),
+          fetchClock(live).then((v) => (clock = v)),
         ]
       : []),
     ...[...FILES.map((f) => [f, `${base}/${f}`]), [VERIFY_FILE, VERIFY_LATEST_URL]].map(async ([file, url]) => {
@@ -300,6 +328,7 @@ export async function fetchInput(base = DATA_BASE, live = process.env.LIVE_URL ?
     markets: json['markets.json'] ?? null,
     verify: json[VERIFY_FILE] ?? null,
     live: liveTail,
+    clock,
     raw,
     errors,
   };

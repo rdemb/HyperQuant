@@ -182,7 +182,9 @@ uruchamia też **zegar w Cloudflare** (`workers/live/src/clock.ts`, wyzwalacze c
 co 30 min i co 6 h, przez `workflow_dispatch`). Zegar stoi poza serwerem, więc nadzór działa i wtedy, gdy serwer padnie.
 Potrzebuje sekretu repozytorium `GH_DISPATCH_TOKEN`: token GitHub typu fine-grained z dostępem tylko do tego repozytorium
 i jednym uprawnieniem *Actions: Read and write*; workflow `live-worker.yml` wgrywa go do Workera przy wdrożeniu (bez
-sekretu zegar milczy). Ta sama ocena działa też na serwerze:
+sekretu zegar milczy). Wynik ostatniego wywołania każdego workflow jest publiczny pod `GET /v1/clock` przekaźnika (status
+i komunikat GitHub, bez tokenu); odmowa 4xx (token wygasł, bez uprawnienia Actions albo repozytorium) to problem w raporcie
+nadzoru. Ta sama ocena działa też na serwerze:
 
 **Strażnik skanera** ([scripts/watchdog.mjs](../scripts/watchdog.mjs), `hyperquant-watchdog.timer`, co 15 min, instalowany przez `install.sh`;
 działa jako osobny użytkownik `hyperquant-watchdog`, nie root, z kopii kodu w `/opt/hyperquant/watchdog`, której push do repo
