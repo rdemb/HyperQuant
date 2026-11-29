@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Pomiar HIP-3: obrót kont przetrwa restart skanera (2026-11-29)
+<!-- co-nowego: ukryj -->
+- Po trzech godzinach pomiaru (12:36 UTC) pokrycie największych rynków `xyz` rosło o 0,4–1,2 punktu procentowego na godzinę. Kolejka odczytała 2712 kont, prawie tylko tych z obrotem na taśmach od ostatniego restartu. Pula 60,7 tys. kont z pomiaru M0 praktycznie nie dostawała odczytów, bo po restarcie skaner znał ich ostatnie wystąpienie, ale nie obrót.
+- Obrót kont na taśmach `xyz` (7 dni, wygaszanie z połową po dobie) zapisuje się teraz w stanie skanera. Kolejka po restarcie dalej zaczyna od kont z największym obrotem. W symulacji kolejki na tym samym kodzie i przy tym samym budżecie (20 odczytów/min) pokrycie S&P 500 i XYZ100 po 6 h wyniosło ok. 23% zamiast ok. 10%. Model zakłada, że obrót konta rośnie z wielkością jego pozycji, a na produkcji efekt narasta stopniowo, bo obrót sprzed tej wersji nie był zapisany. Rezerwacja odczytów dla nowych kont i dolny próg wieku ponownego odczytu nie poprawiały wyniku.
+- `xyzProbe.candidates` w `status.json` liczy całą pulę kolejki (ok. 61 tys. kont), a nie tylko konta z obrotem od startu.
+
 ### Podgląd zegara zadań i alarm odrzuconego tokenu (2026-11-29)
 <!-- co-nowego: ukryj -->
 - Pierwszy dzień zegara w Cloudflare: wyzwalacze i sekret były wdrożone, a o 09:00 UTC nadzór danych nie ruszył. Odpowiedź GitHub trafiała tylko do dziennika Workera, więc przyczyny nie było widać. Przekaźnik zapamiętuje teraz wynik ostatniego wywołania każdego workflow i podaje go publicznie pod `GET /v1/clock`: status i komunikat GitHub (np. „Resource not accessible by personal access token”), bez tokenu.

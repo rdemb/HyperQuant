@@ -55,16 +55,36 @@ describe('M2-0: pomiar pozycji HIP-3 giełdy xyz', () => {
     expect(s.xyzDue(T0 + HOUR + 30_000, 3)).not.toContain('0xbig');
   });
 
-  it('po restarcie (bez obrotu w pamięci) kandydaci z kont widzianych na taśmach xyz: najświeżej widziane pierwsze, po kontach z obrotem', () => {
+  it('stan sprzed v2.8.15 (bez obrotu) — kandydaci z kont widzianych na taśmach xyz: najświeżej widziane pierwsze, po kontach z obrotem', () => {
     const before = shadow();
     before.onTrade(trade('xyz:GOLD', ['0xold', '0xold2'], 3600, 1, T0 - 3 * 24 * HOUR), () => true);
     before.onTrade(trade('xyz:GOLD', ['0xrecent', '0xrecent2'], 3600, 1, T0 - HOUR), () => true);
-    const s = MarketShadow.fromJSON(JSON.parse(JSON.stringify(before.toJSON())), T0);
+    const { xflow: _, ...legacy } = JSON.parse(JSON.stringify(before.toJSON())) as Record<string, unknown>;
+    const s = MarketShadow.fromJSON(legacy, T0);
     s.setCoins(['BTC', 'ETH', 'xyz:GOLD', 'xyz:SP500', 'xyz:NVDA']);
     expect(s.xyzDue(T0, 3)).toEqual(['0xrecent', '0xrecent2', '0xold']);
     // Nowa transakcja po restarcie (obrót) wyprzedza konta znane tylko z pomiaru M0
     s.onTrade(trade('xyz:SP500', ['0xnew', '0xnew2'], 7300, 1, T0), () => true);
     expect(s.xyzDue(T0, 2)).toEqual(['0xnew', '0xnew2']);
+  });
+
+  it('obrót na taśmach xyz przetrwa restart: kolejka dalej od największych nieodczytanych kont, nie od widzianych najświeżej', () => {
+    const before = shadow();
+    // Duży obrót dwa dni temu, mały godzinę temu: po restarcie duży (wygaszony ×¼) nadal wyprzedza mały
+    before.onTrade(trade('xyz:SP500', ['0xwhale', '0xwhale2'], 7300, 1000, T0 - 2 * 24 * HOUR), () => true);
+    before.onTrade(trade('xyz:GOLD', ['0xfresh', '0xfresh2'], 3600, 1, T0 - HOUR), () => true);
+    const json = JSON.parse(JSON.stringify(before.toJSON()));
+    expect(json.xflow).toContainEqual(['0xwhale', [7_300_000, T0 - 2 * 24 * HOUR]]);
+    const s = MarketShadow.fromJSON(json, T0);
+    s.setCoins(['BTC', 'ETH', 'xyz:GOLD', 'xyz:SP500', 'xyz:NVDA']);
+    expect(s.xyzDue(T0, 4)).toEqual(['0xwhale', '0xwhale2', '0xfresh', '0xfresh2']);
+    // Kandydaci: obrót, pozycje i konta widziane na taśmach xyz (wspólna pula kolejki)
+    s.onXyzScan('0xpos', { assetPositions: [lp('xyz:GOLD', 1, 3600)] }, T0);
+    s.setXyzOi({ 'xyz:GOLD': 100 }, T0);
+    expect(s.xyzProbe(T0)?.candidates).toBe(5);
+    // Zły wpis obrotu pomijany; obrót starszy niż 7 dni wypada
+    const bad = MarketShadow.fromJSON({ ...json, xflow: [['0xa', [-1, T0]], ['0xb', 'x'], ['0xc', [5, T0 - 8 * 24 * HOUR]]] }, T0);
+    expect(bad.toJSON().xflow).toEqual([]);
   });
 
   it('status: pole xyzProbe dopiero po odczytach; stan (pozycje, odczyty, OI) przetrwa zapis i odczyt', () => {
