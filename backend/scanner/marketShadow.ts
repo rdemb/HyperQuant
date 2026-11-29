@@ -371,7 +371,9 @@ export class MarketShadow {
    * M2-0: kolejka odczytów pozycji HIP-3. Kandydaci to konta z obrotem na taśmach `xyz` w 7 dniach i konta ze znaną
    * pozycją `xyz` (nie tylko księga skanera BTC). Ważność = wiek odczytu × √(udział pozycji konta w nominale ich rynków
    * + udział konta w obrocie na taśmach `xyz`): obrót prowadzi do kont jeszcze nieodczytanych (konto nigdy nieczytane ma
-   * wiek 7 dni), pozycje — do odświeżania tych, które je mają. Bez kont czytanych w ostatnich 2 min i po błędzie.
+   * wiek 7 dni), pozycje — do odświeżania tych, które je mają. Obrót nie przetrwa restartu skanera, więc konta widziane na
+   * taśmach `xyz` w 7 dniach (pomiar M0, w stanie) są kandydatami z minimalną wagą: po kontach z obrotem, najpierw widziane
+   * najświeżej. Bez kont czytanych w ostatnich 2 min i po błędzie.
    */
   xyzDue(now: number, limit: number): string[] {
     if (limit <= 0 || this.xyzSet.size === 0) return [];
@@ -386,10 +388,13 @@ export class MarketShadow {
     let flowTotal = 0;
     for (const a of this.xflow.keys()) flowTotal += flowOf(a);
     const scored: [string, number][] = [];
-    for (const a of new Set([...this.xflow.keys(), ...this.xpos.keys()])) {
+    for (const a of new Set([...this.xflow.keys(), ...this.xpos.keys(), ...this.xyz.keys()])) {
       const age = now - (this.xread.get(a) ?? now - M0_WINDOW_MS);
       if (age < ALT_MIN_AGE_MS || this.xretry.has(a)) continue;
-      let share = flowTotal > 0 ? flowOf(a) / flowTotal : 0;
+      // Minimalna waga konta widzianego na taśmach xyz (rośnie ze świeżością, poniżej wagi każdego realnego obrotu)
+      const seen = this.xyz.get(a);
+      let share = seen === undefined ? 0 : 1e-9 * Math.max(0, 1 - (now - seen) / M0_WINDOW_MS);
+      if (flowTotal > 0) share += flowOf(a) / flowTotal;
       for (const [c, q] of Object.entries(this.xpos.get(a)?.p ?? {})) {
         const total = totals.get(c) ?? 0;
         if (total > 0) share += ntlOf(c, q) / total;

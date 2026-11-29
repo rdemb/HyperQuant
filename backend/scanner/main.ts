@@ -812,7 +812,8 @@ log(
     (altRest ? `, rynki główne (mapy M1): ${cfg.altWeightPerMin} wag/min` : ', rynki główne (mapy M1): kolejka wyłączona') +
     (xyzRest ? `, pomiar HIP-3 ${XYZ_DEX} (M2-0): ${cfg.xyzWeightPerMin} wag/min` : '') +
     // Mniej niż domyślne 120: pozostałe budżety zajmują prawie cały limit 800 (np. HQ_LIQ_WEIGHT_PER_MIN ponad domyślne 90)
-    (cfg.altWeightPerMin < ALT_WEIGHT_DEFAULT ? ` — UWAGA: mniej niż ${ALT_WEIGHT_DEFAULT}, mapy M1 mogą nie nadążać; zmniejsz inny budżet` : '')
+    // Ostrzeżenie tylko, gdy kolejkę ściskają inne budżety (nie gdy świadomie oddaje część pomiarowi HIP-3)
+    (cfg.altWeightPerMin + cfg.xyzWeightPerMin < ALT_WEIGHT_DEFAULT ? ` — UWAGA: kolejka rynków głównych ma ${cfg.altWeightPerMin} wag/min, mniej niż ${ALT_WEIGHT_DEFAULT}; mapy M1 mogą nie nadążać, zmniejsz inny budżet` : '')
 );
 // Agregacja arkusza dobrana do ceny przed pierwszym połączeniem (z ostatniej zapisanej minuty), potem co 10 min
 adjustBookAgg();
