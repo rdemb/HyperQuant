@@ -222,6 +222,24 @@ describe('Scanner — cykl skanu i publikacji', () => {
     expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMapWhy).toEqual({ ETH: { why: null }, SOL: { why: 'coverage', share: 0.2 } });
   });
 
+  it('hak onMaps (historia map): mapa rynku skanera i mapy M1 z tej samej publikacji; błąd haka nie wstrzymuje publikacji', async () => {
+    const eth = buildLiqMap([{ szi: 2, entryPx: 3000, liqPx: 2700, scannedAt: 100_000 }], { coin: 'ETH', markPx: 3000, oiBtc: 10, asOf: 120_000, addresses: 2 });
+    const got: string[][] = [];
+    const { scanner, out } = setup(false, () => 120_000, false, { extraMaps: () => [['ETH', eth]], onMaps: (maps) => got.push(maps.map((m) => m.coin)) });
+    await scanner.scanDue(10);
+    expect(await scanner.publish()).toBe(true);
+    expect(got).toEqual([['BTC', 'ETH']]);
+    const broken = setup(false, () => 120_000, false, {
+      onMaps: () => {
+        throw new Error('awaria');
+      },
+    });
+    await broken.scanner.scanDue(10);
+    expect(await broken.scanner.publish()).toBe(true);
+    expect(JSON.parse(readFileSync(join(broken.out, 'status.json'), 'utf8')).coin).toBe('BTC');
+    expect(JSON.parse(readFileSync(join(out, 'liq-map/ETH.json'), 'utf8'))).toEqual(eth);
+  });
+
   it('błąd map innych rynków nie wstrzymuje publikacji; bez haka status bez pola liqMaps', async () => {
     const broken = setup(false, () => 120_000, false, {
       extraMaps: () => {

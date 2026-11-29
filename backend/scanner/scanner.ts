@@ -55,6 +55,8 @@ export interface ScannerDeps {
   extraMaps?: (asOf: number) => [string, LiqMap][];
   /** Diagnoza map M1 z ostatniego `extraMaps` (rynek → powód braku mapy i jej liczby) — do `status.liqMapWhy` */
   extraMapsWhy?: () => Record<string, unknown>;
+  /** Mapy z udanej budowy publikacji (rynek skanera i M1) — rejestr historii map (heatmapa likwidacji w czasie) */
+  onMaps?: (maps: LiqMap[]) => void;
   /**
    * Odczyty kont dla map rynków głównych (M1): własna kolejka (`MarketShadow.due`) i własny klient z budżetem wag —
    * harmonogram rynku skanera zostaje bez zmian
@@ -303,6 +305,14 @@ export class Scanner {
       ['status.json', JSON.stringify(status)],
     ];
     for (const [key, body] of files) writeAtomic(join(this.d.outDir, key), body);
+    if (this.d.onMaps) {
+      // Błąd rejestru historii nie może wstrzymać publikacji
+      try {
+        this.d.onMaps([map, ...extraMaps.map(([, m]) => m)]);
+      } catch (e) {
+        console.error(`[skaner] błąd rejestru historii map: ${String(e)}`);
+      }
+    }
     let ok = true;
     if (this.d.r2) {
       for (const [key, body] of files) ok = (await putObject(this.d.r2, key, body, { fetchFn: this.d.fetchFn })) && ok;
