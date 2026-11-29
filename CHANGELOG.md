@@ -4,6 +4,11 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Zegar zadań w Cloudflare i alarm kolejki map M1 (2026-11-29)
+<!-- co-nowego: ukryj -->
+- Harmonogram GitHub Actions gubił większość przebiegów. Niezależna weryfikacja dziennika prognoz, ustawiona co 6 h, szła co 11–12 h, a nadzór danych, ustawiony co 30 min, co 4–5 h. Wyzwalacze czasowe Workera przekaźnika (darmowe w planie Cloudflare) uruchamiają teraz oba zadania przez `workflow_dispatch`, co 30 min i co 6 h. Zegar stoi poza serwerem skanera, więc nadzór działa także wtedy, gdy serwer padnie. Potrzebuje sekretu `GH_DISPATCH_TOKEN` (token GitHub z jednym uprawnieniem: Actions w tym repozytorium).
+- Nadzór danych pokazuje tempo kolejki rynków głównych i listę map M1. Alarm podnosi, gdy kolejka ma mniej niż 30 odczytów na minutę i jednocześnie któryś rynek traci mapę przez wiek odczytów, czyli dokładnie w sytuacji z 28.11, gdy budżet kolejki był za mały.
+
 ### Kolejka rynków głównych: każdy rynek waży tyle samo, tempo w status.json (2026-11-28)
 <!-- co-nowego: ukryj -->
 - Po godzinie na produkcji mapy ETH, SOL, HYPE, ZEC, NEAR i XMR miały pełne pokrycie, ale medianę wieku odczytów 33–65 min, czyli ponad próg 30 min. Kolejka dostała tylko 40 wag na minutę (20 odczytów), bo `HQ_LIQ_WEIGHT_PER_MIN=200` na serwerze zostawiało do limitu 800 tylko tyle. Linia startowa skanera ostrzega teraz, gdy kolejka dostaje mniej niż 120, a `status.json` podaje jej tempo (`altScansLastMin`).

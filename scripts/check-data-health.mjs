@@ -35,6 +35,12 @@ export const MARKETS_MAX_AGE_MIN = 180;
  * to awaria wysyłki, odrzucony token albo wyczerpany darmowy dobowy limit Cloudflare (inne alarmy tego nie widzą).
  */
 export const LIVE_MAX_AGE_S = 120;
+/**
+ * Kolejka rynków głównych (mapy likwidacji M1, `altScansLastMin` w status.json): przy domyślnym budżecie 60 odczytów/min.
+ * Alarm, gdy jest ich mniej niż tyle i jednocześnie któryś rynek traci mapę przez wiek odczytów (`liqMapWhy` = age) —
+ * sam niski licznik bywa chwilowy (pierwsza minuta po restarcie skanera).
+ */
+export const ALT_MIN_SCANS = 30;
 export const LIVE_FILE = 'ogon na żywo (przekaźnik, BTC)';
 export const LIMITS = {
   /** Publikacja co 2 min (+ do 5 min pamięci podręcznej CDN) — 30 min to jednoznaczna awaria */
@@ -203,6 +209,14 @@ export function assessHealth(input, nowMs, limits = LIMITS, ntlLagOn) {
       facts.push({ label: 'Konta po transakcji bez odczytu', value: `${d.n}, czekanie p50 ${fmtMin(d.waitP50Min)}, p90 ${fmtMin(d.waitP90Min)}` });
     if (typeof s.positions === 'number') facts.push({ label: 'Pozycje / adresy', value: `${s.positions} / ${s.addresses ?? '—'}` });
     if (typeof s.apiErrors === 'number') facts.push({ label: 'Błędy API (od startu procesu)', value: String(s.apiErrors) });
+    if (Array.isArray(s.liqMaps)) facts.push({ label: 'Mapy likwidacji innych rynków (M1)', value: s.liqMaps.length ? s.liqMaps.join(', ') : '—' });
+    if (typeof s.altScansLastMin === 'number') {
+      facts.push({ label: 'Kolejka rynków głównych (odczyty/min)', value: String(s.altScansLastMin) });
+      const why = s.liqMapWhy && typeof s.liqMapWhy === 'object' ? s.liqMapWhy : {};
+      const aged = Object.entries(why).filter(([, w]) => w && w.why === 'age').map(([c]) => c);
+      if (s.altScansLastMin < ALT_MIN_SCANS && aged.length > 0)
+        problems.push(`kolejka rynków głównych: ${s.altScansLastMin} odczytów/min (próg ${ALT_MIN_SCANS}), mapy ${aged.join(', ')} wypadają przez wiek odczytów — sprawdź HQ_ALT_WEIGHT_PER_MIN (linia startowa skanera) i błędy API`);
+    }
   }
 
   for (const [file, text] of Object.entries(input.raw ?? {})) {

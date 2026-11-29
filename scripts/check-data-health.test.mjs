@@ -1,7 +1,7 @@
 // Testy nadzoru publicznych danych skanera (świeżość, pokrycie, strażnik prywatności).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { FILES, LIMITS, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
+import { ALT_MIN_SCANS, FILES, LIMITS, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
 import { VERIFY_LATEST_URL } from '../src/utils/verifyFreshness.ts';
 
 const NOW = Date.UTC(2026, 9, 22, 12, 0, 0);
@@ -53,6 +53,21 @@ describe('assessHealth', () => {
     const r = assessHealth(input({ status: { v: 1 } }), NOW);
     expect(r.ok).toBe(false);
     expect(r.problems.join(' ')).not.toMatch(/NaN/);
+  });
+
+  it('kolejka rynków głównych: alarm dopiero przy niskim tempie i mapie wypadającej przez wiek; same fakty w raporcie', () => {
+    const fresh = { ETH: { why: null, share: 0.42, ageMin: 4 }, HYPE: { why: null, share: 0.37, ageMin: 6 } };
+    const aged = { ETH: { why: 'age', share: 0.42, ageMin: 36 }, HYPE: { why: 'age', share: 0.37, ageMin: 65 }, SOL: { why: null, share: 0.4, ageMin: 20 } };
+    const ok = assessHealth(input({ status: status({ altScansLastMin: 60, liqMaps: ['ETH', 'HYPE'], liqMapWhy: fresh }) }), NOW);
+    expect(ok.ok).toBe(true);
+    expect(ok.facts).toEqual(expect.arrayContaining([{ label: 'Kolejka rynków głównych (odczyty/min)', value: '60' }, { label: 'Mapy likwidacji innych rynków (M1)', value: 'ETH, HYPE' }]));
+    // Pierwsza minuta po restarcie: mało odczytów, ale mapy świeże — bez alarmu
+    expect(assessHealth(input({ status: status({ altScansLastMin: 20, liqMaps: ['ETH', 'HYPE'], liqMapWhy: fresh }) }), NOW).ok).toBe(true);
+    // Mapy wypadają przez wiek przy wystarczającym tempie (np. chwilowo HYPE) — też bez alarmu
+    expect(assessHealth(input({ status: status({ altScansLastMin: ALT_MIN_SCANS, liqMaps: ['SOL'], liqMapWhy: aged }) }), NOW).ok).toBe(true);
+    // 28.11: budżet 40 wag/min → 20 odczytów, mapy wypadły przez wiek
+    const bad = assessHealth(input({ status: status({ altScansLastMin: 20, liqMaps: ['SOL'], liqMapWhy: aged }) }), NOW);
+    expect(bad.problems).toEqual(['kolejka rynków głównych: 20 odczytów/min (próg 30), mapy ETH, HYPE wypadają przez wiek odczytów — sprawdź HQ_ALT_WEIGHT_PER_MIN (linia startowa skanera) i błędy API']);
   });
 
   it('opóźnione odczyty pozycji (mediana ważona > 30 min) → problem', () => {
