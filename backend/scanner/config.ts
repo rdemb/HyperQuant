@@ -36,6 +36,8 @@ export interface ScannerConfig {
    * tyle, ile zostaje do 800 po pozostałych budżetach
    */
   altWeightPerMin: number;
+  /** Etap M2-0: budżet wag pomiaru pozycji HIP-3 giełdy `xyz` (0 = wyłączony, domyślnie); liczony w limicie 800 */
+  xyzWeightPerMin: number;
   stateDir: string;
   outDir: string;
   publishEveryS: number;
@@ -121,9 +123,13 @@ export function loadConfig(env: Env): { ok: true; config: ScannerConfig } | { ok
   // Kolejka rynków głównych (mapy M1): domyślnie 120 wag/min, ale najwyżej tyle, ile zostaje do 800 — istniejąca
   // konfiguracja z większymi budżetami nie przestaje działać; poniżej 30 albo bez pomiaru rynków — wyłączona
   const others = weightPerMin + liqWeightPerMin + forecastWeightPerMin + (whales?.weightPerMin ?? 0);
-  const altLeft = Math.min(ALT_WEIGHT_DEFAULT, Math.max(0, 800 - others));
+  // M2-0: pomiar HIP-3 tylko na jawne życzenie; jego budżet pomniejsza to, co zostaje kolejce rynków głównych
+  const xyzWeightPerMin = marketsShadow ? intIn(env, 'HQ_XYZ_WEIGHT_PER_MIN', 0, 0, 300, errors) : 0;
+  const altLeft = Math.min(ALT_WEIGHT_DEFAULT, Math.max(0, 800 - others - xyzWeightPerMin));
   const altWeightPerMin = marketsShadow ? intIn(env, 'HQ_ALT_WEIGHT_PER_MIN', altLeft >= 30 ? altLeft : 0, 0, 300, errors) : 0;
   if (others <= 800 && others + altWeightPerMin > 800) errors.push(`HQ_ALT_WEIGHT_PER_MIN: razem z pozostałymi budżetami najwyżej 800 wag/min (zostaje ${800 - others})`);
+  else if (others <= 800 && others + altWeightPerMin + xyzWeightPerMin > 800)
+    errors.push(`HQ_XYZ_WEIGHT_PER_MIN: razem z pozostałymi budżetami najwyżej 800 wag/min (zostaje ${Math.max(0, 800 - others - altWeightPerMin)})`);
 
   // Przekaźnik ogona: adres i token razem albo wcale; ogon pochodzi z rejestratorów historii
   const liveUrl = (env.HQ_LIVE_URL ?? '').trim().replace(/\/+$/, '');
@@ -139,5 +145,5 @@ export function loadConfig(env: Env): { ok: true; config: ScannerConfig } | { ok
   }
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { coin, weightPerMin, liqWeightPerMin, forecastWeightPerMin, altWeightPerMin, stateDir, outDir, publishEveryS, maxAddresses, seedTop, seedMinUsd, r2, git, history, whales, marketsShadow, live } };
+  return { ok: true, config: { coin, weightPerMin, liqWeightPerMin, forecastWeightPerMin, altWeightPerMin, xyzWeightPerMin, stateDir, outDir, publishEveryS, maxAddresses, seedTop, seedMinUsd, r2, git, history, whales, marketsShadow, live } };
 }

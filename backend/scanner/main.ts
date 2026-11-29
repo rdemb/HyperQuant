@@ -27,7 +27,7 @@ import { prepareHistoryRepo, publishHistory, startWhenReady } from './historyGit
 import { tailPusher } from './liveTail.ts';
 import { WHALE_MARKETS, WhaleWatcher } from './whales.ts';
 import { MAX_DEX_QUERIES, MarketRegistryRunner } from './marketRegistryRunner.ts';
-import { FlowFile, FlowMinutes, MarketShadow, ShadowGate, parseOpenInterest } from './marketShadow.ts';
+import { FlowFile, FlowMinutes, MarketShadow, ShadowGate, XYZ_DEX, parseOpenInterest } from './marketShadow.ts';
 import { marketsOrDefault } from '../../src/utils/marketRegistry.ts';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -126,6 +126,8 @@ const liqRest = new HlRest(new WeightLimiter(cfg.liqWeightPerMin));
 const forecastRest = new HlRest(new WeightLimiter(cfg.forecastWeightPerMin));
 /** Kolejka rynków głównych (mapy M1): własny budżet wag, harmonogram rynku skanera bez zmian */
 const altRest = shadow && cfg.altWeightPerMin > 0 ? new HlRest(new WeightLimiter(cfg.altWeightPerMin)) : null;
+/** Etap M2-0: pomiar pozycji HIP-3 giełdy `xyz` (własny budżet; tylko przy HQ_XYZ_WEIGHT_PER_MIN > 0) */
+const xyzRest = shadow && cfg.xyzWeightPerMin > 0 ? new HlRest(new WeightLimiter(cfg.xyzWeightPerMin)) : null;
 const scanner = new Scanner({
   coin: cfg.coin,
   book,
@@ -150,6 +152,17 @@ const scanner = new Scanner({
                 rest: altRest,
                 due: (now: number, limit: number) => shadow.due(now, limit, { inBook: (a) => book.has(a), exclude: cfg.coin }),
                 failed: (addr: string, now: number) => shadow.markFailed(addr, now),
+              },
+            }
+          : {}),
+        ...(xyzRest
+          ? {
+              xyz: {
+                dex: XYZ_DEX,
+                rest: xyzRest,
+                due: (now: number, limit: number) => shadow.xyzDue(now, limit),
+                onState: (addr: string, st: unknown, t: number) => shadow.onXyzScan(addr, st, t),
+                failed: (addr: string, now: number) => shadow.markXyzFailed(addr, now),
               },
             }
           : {}),
@@ -361,8 +374,10 @@ const marketRegistry = new MarketRegistryRunner({
   outPath: join(cfg.outDir, 'markets.json'),
   scannerCoins: [cfg.coin],
   onDexCtxs: (dex, raw, at) => {
-    const oi = dex === '' && shadow ? parseOpenInterest(raw) : null;
-    if (oi) shadow!.setOi(oi, at);
+    const oi = (dex === '' || dex === XYZ_DEX) && shadow ? parseOpenInterest(raw) : null;
+    if (oi && dex === '') shadow!.setOi(oi, at);
+    // M2-0: OI rynków `xyz` do pokrycia w pomiarze HIP-3
+    else if (oi) shadow!.setXyzOi(oi, at);
   },
 });
 
@@ -609,6 +624,19 @@ async function altLoop(): Promise<void> {
   }
 }
 
+/** M2-0: pomiar pozycji HIP-3 we własnej pętli (własny budżet wag). */
+async function xyzLoop(): Promise<void> {
+  if (!xyzRest) return;
+  while (!stopping) {
+    try {
+      if ((await scanner.scanXyz(10)) === 0) await sleep(5000);
+    } catch (e) {
+      console.error(`[skaner] błąd pomiaru HIP-3: ${String(e)}`);
+      await sleep(5000);
+    }
+  }
+}
+
 /** Potwierdzenia likwidacji we własnej pętli (własny budżet wag): czekanie na ich żetony nie wstrzymuje skanu pozycji. */
 async function liqLoop(): Promise<void> {
   while (!stopping) {
@@ -679,6 +707,7 @@ const timers = [
     log(
       `adresy=${book.size} pozycje=${s} zapytania=${rest.requests}/${liqRest.requests}/${forecastRest.requests} błędy=${rest.errors + liqRest.errors + forecastRest.errors} ws=${stream.connected ? 'ok' : 'brak'} ` +
         (altRest ? `rynki główne=${scanner.takeAltScans()} odczytów (błędy ${altRest.errors}) ` : '') +
+        (xyzRest ? `HIP-3 xyz błędy=${xyzRest.errors} ` : '') +
         `publikacja=${ok ? 'ok' : 'brak/niepełna'}${cfg.r2 ? ' (R2)' : ' (lokalnie)'} pamięć=${mb(mem.rss)}/${mb(mem.heapUsed)}/${mb(mem.external)} MB (proces/sterta/bufory)`
     );
   }), cfg.publishEveryS * 1000),
@@ -781,6 +810,7 @@ log(
     (cfg.history ? `, historia ${cfg.history.markets.join('/')} (${cfg.history.keepDays} dni${historyRepo ? '' : ', lokalnie'})` : '') +
     (whales ? `, wieloryby: ${whaleCfg?.top} kont, ${whaleCfg?.weightPerMin} wag/min` : '') +
     (altRest ? `, rynki główne (mapy M1): ${cfg.altWeightPerMin} wag/min` : ', rynki główne (mapy M1): kolejka wyłączona') +
+    (xyzRest ? `, pomiar HIP-3 ${XYZ_DEX} (M2-0): ${cfg.xyzWeightPerMin} wag/min` : '') +
     // Mniej niż domyślne 120: pozostałe budżety zajmują prawie cały limit 800 (np. HQ_LIQ_WEIGHT_PER_MIN ponad domyślne 90)
     (cfg.altWeightPerMin < ALT_WEIGHT_DEFAULT ? ` — UWAGA: mniej niż ${ALT_WEIGHT_DEFAULT}, mapy M1 mogą nie nadążać; zmniejsz inny budżet` : '')
 );
@@ -808,5 +838,6 @@ else startRecorders();
 setTimeout(guarded('agregacja arkusza', adjustBookAgg), 60_000);
 void scanLoop();
 void altLoop();
+void xyzLoop();
 void liqLoop();
 void whaleLoop();

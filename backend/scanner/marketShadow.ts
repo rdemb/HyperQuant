@@ -35,6 +35,12 @@ export const ALT_MIN_AGE_MS = 2 * MIN_MS;
 const ALT_UNKNOWN_AGE_MS = 7 * DAY_MS;
 /** Nieudany odczyt z kolejki rynków głównych: konto wraca do niej po tylu ms. */
 const ALT_RETRY_MS = MIN_MS;
+/** Etap M2-0 (pomiar): giełda HIP-3, której pozycje czyta osobna kolejka (`clearinghouseState` z `dex`). */
+export const XYZ_DEX = 'xyz';
+/** Połowiczny zanik obrotu konta na taśmach `xyz` (ważność konta jeszcze nieodczytanego albo bez pozycji). */
+const XYZ_FLOW_HALF_LIFE_MS = DAY_MS;
+/** Najwięcej rynków `xyz` (wg OI) w podsumowaniu pomiaru w status.json. */
+export const XYZ_PROBE_TOP = 12;
 /**
  * Progi publikacji mapy likwidacji rynku innego niż HQ_COIN (etap M1): pokrycie OI co najmniej 30%, mediana wieku
  * odczytów ważona nominałem najwyżej 30 min (próg alarmu mapy BTC) i co najmniej 50 pozycji. Rynek, który ich nie
@@ -84,6 +90,26 @@ export interface ShadowStatus {
   xyz: XyzStat;
   /** Godziny z danymi w oknie 7 dni (pełny pomiar = 168) */
   marketsHours: number;
+  /** Etap M2-0: pomiar pozycji HIP-3 giełdy `xyz` (tylko gdy kolejka coś odczytała) */
+  xyzProbe?: XyzProbe;
+}
+
+/** Pomiar M2-0 jednego rynku `xyz`: ta sama miara pokrycia i wieku co mapy M1 (pozycje z odczytów z `dex`). */
+export interface XyzProbeMarket {
+  coverage: number;
+  ageNtlP50Min: number | null;
+  positions: number;
+}
+
+export interface XyzProbe {
+  /** Konta odczytane z `dex: xyz` w oknie 7 dni */
+  read: number;
+  /** Z nich konta z pozycją w rynkach `xyz` */
+  withPositions: number;
+  /** Konta z obrotem na taśmach `xyz` (kandydaci kolejki) */
+  candidates: number;
+  /** Największe rynki `xyz` według OI (najwyżej XYZ_PROBE_TOP) */
+  markets: Record<string, XyzProbeMarket>;
 }
 
 const num = (v: unknown): number => (typeof v === 'number' ? v : typeof v === 'string' ? parseFloat(v) : Number.NaN);
@@ -174,6 +200,10 @@ interface ShadowJson {
   hours: [number, Record<string, [number, number]>][];
   xyz: [string, number][];
   oi: { at: number; byCoin: Record<string, number> } | null;
+  /** M2-0 (pola opcjonalne w wersji 3): pozycje i odczyty z `dex: xyz`, OI rynków `xyz` */
+  xpos?: [string, { t: number; p: Record<string, PosTuple> }][];
+  xread?: [string, number][];
+  xoi?: { at: number; byCoin: Record<string, number> } | null;
 }
 
 /**
@@ -191,10 +221,22 @@ export class MarketShadow {
   private readonly hours = new Map<number, Record<string, [number, number]>>();
   private readonly xyz = new Map<string, number>();
   private oi: { at: number; byCoin: Record<string, number> } | null = null;
+  /** M2-0: rynki giełdy `xyz` z rejestru */
+  private xyzSet = new Set<string>();
+  /** M2-0: konto → czas odczytu z `dex: xyz` i pozycje w rynkach `xyz` */
+  private readonly xpos = new Map<string, { t: number; p: Record<string, PosTuple> }>();
+  /** M2-0: konto → ostatni odczyt z `dex: xyz` (także bez pozycji — nie czytamy go od nowa co chwilę) */
+  private readonly xread = new Map<string, number>();
+  /** M2-0: konto → obrót na taśmach `xyz` (USD, zanik połowiczny 24 h) i czas ostatniej aktualizacji */
+  private readonly xflow = new Map<string, { usd: number; at: number }>();
+  /** M2-0: OI rynków `xyz` z rejestru (metaAndAssetCtxs z `dex: xyz`) */
+  private xoi: { at: number; byCoin: Record<string, number> } | null = null;
+  private readonly xretry = new Map<string, number>();
 
   setCoins(coins: readonly string[]): void {
     this.coins = [...new Set(coins)];
     this.mainSet = new Set(this.coins.filter(isMain));
+    this.xyzSet = new Set(this.coins.filter((c) => c.startsWith(XYZ_PREFIX)));
   }
 
   get markets(): readonly string[] {
@@ -228,7 +270,12 @@ export class MarketShadow {
     for (const a of users) {
       cell[1] += ntl;
       if (!inBook(a)) cell[0] += ntl;
-      if (isXyz) this.xyz.set(a, Math.max(this.xyz.get(a) ?? 0, t.time));
+      if (isXyz) {
+        this.xyz.set(a, Math.max(this.xyz.get(a) ?? 0, t.time));
+        const f = this.xflow.get(a);
+        const decayed = f ? f.usd * Math.pow(0.5, Math.max(0, t.time - f.at) / XYZ_FLOW_HALF_LIFE_MS) : 0;
+        this.xflow.set(a, { usd: decayed + ntl, at: Math.max(f?.at ?? 0, t.time) });
+      }
     }
   }
 
@@ -238,6 +285,9 @@ export class MarketShadow {
     for (const h of [...this.hours.keys()]) if (h + HOUR_MS <= cutoff) this.hours.delete(h);
     for (const [a, last] of [...this.xyz]) if (last < cutoff) this.xyz.delete(a);
     if (inBook) for (const a of [...this.pos.keys()]) if (!inBook(a)) this.pos.delete(a);
+    for (const [a, f] of [...this.xflow]) if (f.at < cutoff) this.xflow.delete(a);
+    for (const [a, t] of [...this.xread]) if (t < cutoff) this.xread.delete(a);
+    for (const [a, rec] of [...this.xpos]) if (rec.t < cutoff) this.xpos.delete(a);
   }
 
   /**
@@ -295,7 +345,92 @@ export class MarketShadow {
       accounts++;
       if (o.inBook(a)) inBook++;
     }
-    return { markets, xyz: { accounts, inBook, unseenShare: ratio(xu, xt), share: ratio(xt, all) }, marketsHours: hoursN };
+    const probe = this.xyzProbe(now);
+    return { markets, xyz: { accounts, inBook, unseenShare: ratio(xu, xt), share: ratio(xt, all) }, marketsHours: hoursN, ...(probe ? { xyzProbe: probe } : {}) };
+  }
+
+  /** M2-0: OI rynków giełdy `xyz` (z rejestru, jak `setOi` dla giełdy głównej). */
+  setXyzOi(byCoin: Record<string, number>, at: number): void {
+    this.xoi = { at, byCoin: { ...byCoin } };
+  }
+
+  /** M2-0: odczyt `clearinghouseState` konta z `dex: xyz` w chwili `t` — pozycje w rynkach `xyz` z rejestru. */
+  onXyzScan(addr: string, state: unknown, t: number): void {
+    const p = parsePositions(state, this.xyzSet);
+    if (p === null) return;
+    this.xread.set(addr, t);
+    if (Object.keys(p).length > 0) this.xpos.set(addr, { t, p });
+    else this.xpos.delete(addr);
+  }
+
+  markXyzFailed(addr: string, now: number): void {
+    this.xretry.set(addr, now + ALT_RETRY_MS);
+  }
+
+  /**
+   * M2-0: kolejka odczytów pozycji HIP-3. Kandydaci to konta z obrotem na taśmach `xyz` w 7 dniach i konta ze znaną
+   * pozycją `xyz` (nie tylko księga skanera BTC). Ważność = wiek odczytu × √(udział pozycji konta w nominale ich rynków
+   * + udział konta w obrocie na taśmach `xyz`): obrót prowadzi do kont jeszcze nieodczytanych (konto nigdy nieczytane ma
+   * wiek 7 dni), pozycje — do odświeżania tych, które je mają. Bez kont czytanych w ostatnich 2 min i po błędzie.
+   */
+  xyzDue(now: number, limit: number): string[] {
+    if (limit <= 0 || this.xyzSet.size === 0) return [];
+    for (const [a, at] of this.xretry) if (at <= now) this.xretry.delete(a);
+    const ntlOf = (c: string, [szi, entryPx]: PosTuple) => Math.abs(szi) * (entryPx > 0 ? entryPx : (this.lastPx.get(c)?.px ?? 0));
+    const totals = new Map<string, number>();
+    for (const rec of this.xpos.values()) for (const [c, q] of Object.entries(rec.p)) totals.set(c, (totals.get(c) ?? 0) + ntlOf(c, q));
+    const flowOf = (a: string) => {
+      const f = this.xflow.get(a);
+      return f ? f.usd * Math.pow(0.5, Math.max(0, now - f.at) / XYZ_FLOW_HALF_LIFE_MS) : 0;
+    };
+    let flowTotal = 0;
+    for (const a of this.xflow.keys()) flowTotal += flowOf(a);
+    const scored: [string, number][] = [];
+    for (const a of new Set([...this.xflow.keys(), ...this.xpos.keys()])) {
+      const age = now - (this.xread.get(a) ?? now - M0_WINDOW_MS);
+      if (age < ALT_MIN_AGE_MS || this.xretry.has(a)) continue;
+      let share = flowTotal > 0 ? flowOf(a) / flowTotal : 0;
+      for (const [c, q] of Object.entries(this.xpos.get(a)?.p ?? {})) {
+        const total = totals.get(c) ?? 0;
+        if (total > 0) share += ntlOf(c, q) / total;
+      }
+      if (share > 0) scored.push([a, age * Math.sqrt(share)]);
+    }
+    return scored
+      .sort((x, y) => y[1] - x[1])
+      .slice(0, limit)
+      .map(([a]) => a);
+  }
+
+  /**
+   * M2-0: podsumowanie pomiaru — konta odczytane, z pozycjami, kandydaci i dla największych rynków `xyz` (wg OI, ze świeżym
+   * OI z rejestru) pokrycie (Σ|rozmiar| / 2 × OI, jak mapy M1), mediana wieku ważona nominałem i liczba pozycji.
+   * Bez odczytów — null (pole nie trafia do status.json).
+   */
+  xyzProbe(now: number): XyzProbe | null {
+    if (this.xread.size === 0) return null;
+    const oi = this.xoi && now - this.xoi.at <= OI_MAX_AGE_MS ? this.xoi.byCoin : {};
+    const usd = (c: string, v: number) => v * (this.lastPx.get(c)?.px ?? 1);
+    const top = Object.entries(oi)
+      .filter(([c, v]) => this.xyzSet.has(c) && v > 0)
+      .sort((a, b) => usd(b[0], b[1]) - usd(a[0], a[1]))
+      .slice(0, XYZ_PROBE_TOP);
+    const markets: Record<string, XyzProbeMarket> = {};
+    for (const [c, o] of top) {
+      let sz = 0;
+      let n = 0;
+      const ages: [number, number][] = [];
+      for (const rec of this.xpos.values()) {
+        const q = rec.p[c];
+        if (!q) continue;
+        sz += Math.abs(q[0]);
+        n++;
+        ages.push([(now - rec.t) / MIN_MS, Math.abs(q[0]) * q[1]]);
+      }
+      const med = weightedMedian(ages);
+      markets[c] = { coverage: round4(coverageShare(sz, o)), ageNtlP50Min: med === null ? null : Math.round(med * 10) / 10, positions: n };
+    }
+    return { read: this.xread.size, withPositions: this.xpos.size, candidates: this.xflow.size, markets };
   }
 
   /**
@@ -401,7 +536,7 @@ export class MarketShadow {
   private readonly retryAt = new Map<string, number>();
 
   toJSON(): ShadowJson {
-    return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi };
+    return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi, xpos: [...this.xpos], xread: [...this.xread], xoi: this.xoi };
   }
 
   /** Odczyt stanu z dysku (nieczytelne wpisy pomijane); od razu przycięty do okna. */
@@ -438,6 +573,22 @@ export class MarketShadow {
       const byCoin: Record<string, number> = {};
       for (const [c, v] of Object.entries(oi.byCoin)) if (typeof v === 'number' && v >= 0) byCoin[c] = v;
       s.oi = { at: oi.at, byCoin };
+    }
+    // M2-0: pola opcjonalne (stan sprzed pomiaru ich nie ma)
+    for (const [a, entry] of pairs(x.xpos)) {
+      if (typeof a !== 'string' || !isRecord(entry) || typeof entry.t !== 'number' || !isRecord(entry.p)) continue;
+      const clean: Record<string, PosTuple> = {};
+      for (const [c, v] of Object.entries(entry.p))
+        if (Array.isArray(v) && v.length === 3 && typeof v[0] === 'number' && v[0] !== 0 && typeof v[1] === 'number' && v[1] > 0 && (v[2] === null || (typeof v[2] === 'number' && v[2] > 0)))
+          clean[c] = [v[0], v[1], v[2]];
+      if (Object.keys(clean).length) s.xpos.set(a, { t: entry.t, p: clean });
+    }
+    for (const [a, t] of pairs(x.xread)) if (typeof a === 'string' && typeof t === 'number' && Number.isFinite(t)) s.xread.set(a, t);
+    const xoi = x.xoi;
+    if (isRecord(xoi) && typeof xoi.at === 'number' && isRecord(xoi.byCoin)) {
+      const byCoin: Record<string, number> = {};
+      for (const [c, v] of Object.entries(xoi.byCoin)) if (typeof v === 'number' && v >= 0) byCoin[c] = v;
+      s.xoi = { at: xoi.at, byCoin };
     }
     s.prune(now);
     return s;
