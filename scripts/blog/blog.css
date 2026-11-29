@@ -1286,6 +1286,16 @@ h1 {
   font-family: var(--font-mono);
   font-size: 0.9em;
 }
+/* Blok kodu przewija się w poziomie, zamiast rozpychać stronę na telefonie (jak .table-wrap) */
+.prose pre {
+  overflow-x: auto;
+  margin: 0 0 1.2em;
+  padding: 12px 14px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  line-height: 1.5;
+}
 .prose img {
   display: block;
   max-width: 100%;

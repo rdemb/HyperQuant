@@ -28,6 +28,41 @@ chwilach i tych samych wynikach.
 - **Znane ograniczenie.** Rywale widzą tylko zamknięte świece godzinowe. Model desku dostaje świece 1h i 5m odświeżane
   co godzinę i profil sezonowy dnia. Obie strony korzystają wyłącznie z danych Hyperliquid.
 
+## Wynik (29.11.2026, `results.json`)
+
+912 dopasowań godzinowych, bez braków świec i bez błędów dopasowania. CRPS w punktach bazowych log-zwrotu, umiejętność
+to poprawa CRPS wobec benchmarku, pokrycie to odsetek wyników w przedziale 80% (kwantyle 0,1–0,9) i 95% (0,025–0,975).
+
+| Model | CRPS 1 h | Umiejętność 1 h | Pokrycie 1 h | CRPS 4 h | Umiejętność 4 h | Pokrycie 4 h |
+| --- | --- | --- | --- | --- | --- | --- |
+| Model desku (log-HAR + FHS) | 25,65 | +1,7% | 84,4% / 94,5% | 52,97 | +1,3% | 84,4% / 93,8% |
+| AR(1)–GARCH(1,1), t | 25,74 | +1,4% | 77,2% / 93,2% | 52,86 | +1,5% | 76,6% / 91,4% |
+| ARIMA(p,1,q) | 26,08 | +0,04% | 81,8% / 91,5% | 53,48 | +0,3% | 80,0% / 89,4% |
+| Benchmark (normalny, σ z 30 dni) | 26,09 | 0 | 81,8% / 91,4% | 53,65 | 0 | 80,7% / 90,0% |
+
+Rozstrzygnięcia według reguły z planu (n = 3640 na 1 h, 3628 na 4 h):
+
+| Porównanie | 1 h | 4 h |
+| --- | --- | --- |
+| ARIMA wobec modelu desku | przegrywa, p = 0,0002 | remis, p = 0,33 |
+| GARCH wobec modelu desku | remis, p = 0,47 | remis, p = 0,82 |
+| ARIMA wobec benchmarku | remis, p = 0,87 | remis, p = 0,67 |
+| GARCH wobec benchmarku | wygrywa, p = 0,004 | remis, p = 0,060 |
+| Model desku wobec benchmarku | wygrywa, p = 0,00001 | remis, p = 0,078 |
+
+- AIC wybrał ARIMA(0,1,0) z dryfem w 414 z 912 dopasowań, ARIMA(1,1,1) w 297, ARIMA(2,1,2) w 182. Prognoza ARIMA prawie
+  pokrywa się z benchmarkiem.
+- Mediana stopni swobody rozkładu t w GARCH to 2,95 (bardzo grube ogony).
+- Histogram PIT modelu desku na 1 h ma garb: w górnych dwóch decylach 13% wyników zamiast 20%. GARCH ma płaski środek
+  i nadmiar w dolnym decylu (13% zamiast 10%).
+- Biblioteki zgłosiły 512 ostrzeżeń na 912 dopasowań. W próbie 30 godzin wszystkie pochodziły z ARIMA (głównie brak pełnej
+  zbieżności największej wiarygodności). Zgodnie z planem dopasowania zostały w wyniku.
+- Okno to 38 dni spadków BTC (ok. 81,7 tys. do ok. 59 tys. USD). Na 4 h to ok. 230 rozłącznych okien, za mało na różnice
+  rzędu 1–2%.
+
+Omówienie po angielsku: [Does ARIMA forecast Bitcoin better?](https://hyperquant.tech/blog/2026-11-29-arima-garch-bitcoin-forecast-test/)
+Wykres do wpisu: `python plot.py results.json ../../../content/blog/2026-11-29-arima-garch-bitcoin-forecast-test/crps-skill-arima-garch.png`.
+
 ## Odtworzenie
 
 ```bash
