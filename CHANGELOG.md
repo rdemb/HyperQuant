@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Historia map likwidacji co 5 min, etap 1 heatmapy likwidacji w czasie (2026-11-29)
+<!-- co-nowego: ukryj -->
+- Skaner zapisuje co 5 min migawkę każdej opublikowanej mapy likwidacji (BTC i rynki z `liqMaps`) w gałęzi `history` repo danych: `liq/<RYNEK>/<RRRR-MM-DD>/<GG>.json.gz` dla godzin, `day.json.gz` dla zamkniętych dób i spis `liq/index.json`. Okno to 7 dni, a zapis idzie tym samym commitem co taśma. Wcześniej mapa istniała tylko jako bieżąca migawka, więc historii nie dało się odtworzyć wstecz.
+- Migawka zawiera czas, cenę mark, krok, pokrycie OI, medianę wieku odczytów i kubełki longów i shortów z nominałem zaokrąglonym do 2 cyfr znaczących. Nie zawiera liczności pozycji ani adresów. Na mapach BTC z 29.11 pierwsza migawka pliku ma ok. 0,8 KB, a każda następna 0,1–0,3 KB (gzip).
+- Strona jeszcze tego nie pokazuje. Warstwa „Heatmapa likwidacji” na wykresie to etap 2. Błąd zapisu historii nie wstrzymuje publikacji mapy.
+
 ### Badanie: ARIMA i ARIMA–GARCH jako rywale modelu prognoz (2026-11-29)
 <!-- co-nowego: grupa=prognozy | pl=Badanie: czy ARIMA prognozuje BTC lepiej niż model desku (artykuł na blogu) | en=Study: does ARIMA forecast BTC better than the desk model (blog article) -->
 - Pytanie czytelnika spod posta na Facebooku: czy klasyczna ARIMA nie prognozowałaby lepiej? Plan testu i kod (`scripts/research/arima/`) trafiły do repozytorium przed policzeniem wyników. Zbiór to wszystkie rozstrzygnięte prognozy zwrotu BTC z dziennika od 22.10 do 29.11 12:00 UTC (3640 na 1 h, 3628 na 4 h). Ocena to ten sam CRPS co na stronie wyników i test Diebolda–Mariano z wariancją Neweya–Westa.

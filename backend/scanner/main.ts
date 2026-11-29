@@ -24,6 +24,9 @@ import { fetchLeaderboardAccounts } from './seed.ts';
 import { publishToGit } from './gitPublish.ts';
 import { HISTORY_README, MarketRecorder, historyIndex, pruneHistory } from './history.ts';
 import { prepareHistoryRepo, publishHistory, startWhenReady } from './historyGit.ts';
+import { LiqHistoryRecorder, consolidateLiqDays, liqHistoryIndex, pruneLiqHistory } from './liqHistory.ts';
+import { LIQ_INDEX_PATH } from '../../src/utils/liqHistory.ts';
+import type { LiqMap } from '../../src/utils/liqMap.ts';
 import { tailPusher } from './liveTail.ts';
 import { WHALE_MARKETS, WhaleWatcher } from './whales.ts';
 import { MAX_DEX_QUERIES, MarketRegistryRunner } from './marketRegistryRunner.ts';
@@ -139,6 +142,8 @@ const scanner = new Scanner({
   tapeSince,
   prices,
   cohorts,
+  // Migawki map co 5 min do gałęzi historii (heatmapa likwidacji w czasie); `liqHist` powstaje niżej, przed pierwszą publikacją
+  ...(cfg.history ? { onMaps: (maps: LiqMap[]) => liqHist?.record(maps) } : {}),
   ...(shadow
     ? {
         onScan: (addr: string, st: unknown, t: number) => shadow.onScan(addr, st, t),
@@ -308,6 +313,8 @@ const recorders = (cfg.history?.markets ?? []).map((coin) => {
   );
   return { rec, stream: s };
 });
+/** Migawki map likwidacji (rynek skanera i M1) w `liq/` gałęzi historii — zapis i commit w takcie historii */
+const liqHist = cfg.history ? new LiqHistoryRecorder(historyDir) : null;
 /** Repo gałęzi przygotowane (bez repo — od razu): dopiero wtedy rejestratory słuchają, a takt historii zapisuje i wypycha */
 let historyReady = historyRepo === null;
 let historyBusy = false;
@@ -324,11 +331,23 @@ async function historyTick(): Promise<void> {
     for (const { rec } of recorders) written += rec.flush(now);
     // Profile zamkniętych dób (po połączeniu ostatniej godziny doby; po wdrożeniu — po jednej dobie wstecz na takt)
     for (const { rec } of recorders) written += rec.profiles(now);
+    // Pliki bieżącej godziny rynków z nową migawką mapy likwidacji
+    const liqWritten = liqHist ? liqHist.flush() : 0;
+    written += liqWritten;
     const day = Math.floor(now / DAY_MS);
     const daily = day !== historyDay && now - day * DAY_MS >= 15 * 60_000;
-    if (daily) pruneHistory(historyDir, cfg.history.markets, cfg.history.keepDays, now);
+    if (daily) {
+      pruneHistory(historyDir, cfg.history.markets, cfg.history.keepDays, now);
+      // Zamknięte doby map likwidacji w jednym pliku (7 zapytań strony zamiast 168), potem sprzątanie okna
+      if (liqHist) consolidateLiqDays(historyDir, now);
+      pruneLiqHistory(historyDir, cfg.history.keepDays, now);
+    }
     if (written > 0 || daily) {
       writeJsonAtomic(join(historyDir, 'index.json'), historyIndex(historyDir, cfg.history.markets, cfg.history.keepDays, now));
+      if (liqHist && (liqWritten > 0 || daily)) {
+        mkdirSync(join(historyDir, 'liq'), { recursive: true });
+        writeJsonAtomic(join(historyDir, LIQ_INDEX_PATH), liqHistoryIndex(historyDir, cfg.history.keepDays, now));
+      }
       writeFileSync(join(historyDir, 'README.md'), HISTORY_README);
     }
     if (!historyRepo) {
@@ -420,7 +439,7 @@ const DATA_README = [
   '- `status.json` — stan skanera (liczby adresów i pozycji, błędy API).',
   '- `alerts/keys.json` — klucze publiczne serwera powiadomień o alarmach: VAPID (subskrypcje push przeglądarek) i Ed25519 (podpis zapytań do skrzynki alarmów).',
   '',
-  'Gałąź `history` — nagranie taśmy, arkusza i kontekstu rynków (części 5-minutowe i pliki godzinowe JSON w gzip, okno ostatnich dni, jeden commit): historia footprintu, Delty, CVD i mapy ciepła od pierwszej sekundy na stronie, profile zamkniętych dób (kupno, sprzedaż i zmiana OI na cenach); opis w README gałęzi.',
+  'Gałąź `history` — nagranie taśmy, arkusza i kontekstu rynków (części 5-minutowe i pliki godzinowe JSON w gzip, okno ostatnich dni, jeden commit): historia footprintu, Delty, CVD i mapy ciepła od pierwszej sekundy na stronie, profile zamkniętych dób (kupno, sprzedaż i zmiana OI na cenach), migawki map likwidacji co 5 min (`liq/`, heatmapa likwidacji w czasie); opis w README gałęzi.',
   '',
   'Gałąź `ledger` — weryfikowalny dziennik prognoz desku (historia przyrostowa): pliki dzienne `BTC/RRRR-MM-DD.jsonl` z łańcuchem hashy SHA-256,',
   'kotwice OpenTimestamps `BTC/ots/`, podsumowanie `BTC/summary.json`. Weryfikacja: `node scripts/verify-ledger.mjs` w repo HyperQuant.',

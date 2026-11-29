@@ -49,7 +49,7 @@ const MAX_ID = 1e9;
 /** Limit rozpakowania pliku (godzina taśmy to kilka MB): bomba gzip w gałęzi to plik nieczytelny, nie brak pamięci */
 const MAX_UNZIPPED = 128 << 20;
 
-function writeGz(path: string, value: unknown): void {
+export function writeGz(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, gzipSync(JSON.stringify(value), { level: 9 }));
@@ -57,7 +57,7 @@ function writeGz(path: string, value: unknown): void {
 }
 
 /** JSON z pliku .json.gz; brak, zły gzip, przekroczony limit rozpakowania albo zły JSON → null (jak zły kształt). */
-function readGz(path: string): unknown {
+export function readGz(path: string): unknown {
   try {
     return JSON.parse(gunzipSync(readFileSync(path), { maxOutputLength: MAX_UNZIPPED }).toString('utf8'));
   } catch {
@@ -567,6 +567,9 @@ export const HISTORY_README = [
   '- `<RYNEK>/<RRRR-MM-DD>/profile.json.gz` — profil zamkniętej doby (spis: `days`): na każdej cenie agresywne kupno',
   '  i sprzedaż oraz zmiana OI minut przypisana cenom w proporcji do wolumenu, w czterech częściach (OI rośnie albo spada',
   '  przy przewadze kupna albo sprzedaży w minucie), wolumen taśmy w każdej minucie; format: src/utils/dayProfile.ts.',
+  '- `liq/<RYNEK>/<RRRR-MM-DD>/<GG>.json.gz` — migawki map likwidacji co 5 min (heatmapa likwidacji w czasie): czas, cena',
+  '  mark, krok, pokrycie OI, mediana wieku odczytów i kubełki longów i shortów (nominał do 2 cyfr znaczących, bez liczności',
+  '  pozycji); `day.json.gz` — wszystkie migawki zamkniętej doby; spis `liq/index.json`; format: src/utils/liqHistory.ts.',
   '',
   'Pokrycie (`spans`) to odcinki ciągłego nagrania: luka po zerwaniu połączenia albo restarcie zostaje jawną luką.',
   'Bez adresów portfeli i hashy transakcji. Gałąź zawiera jeden commit z oknem ostatnich dni (starsze dni są usuwane).',
