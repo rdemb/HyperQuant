@@ -101,6 +101,23 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         ),
       },
       {
+        metric: tr('Duże zlecenia w arkuszu: zjedzone czy zdjęte (W sesji)', 'Large orders in the book: eaten or pulled (In session)'),
+        source: tr(
+          'Hyperliquid l2Book (bliska agregacja, migawka co ~12 s w zapisie serwera) i taśma transakcji WS trades, na żywo i z historii serwera',
+          'Hyperliquid l2Book (near aggregation, a snapshot every ~12 s in the server recording) and the WS trades tape, live and from the server history'
+        ),
+        method: tr(
+          'Duże zlecenie kończy się, gdy poziom przez dwie migawki z rzędu nie mieści jego wartości. Zjedzone: w oknie od ostatniej migawki ze zleceniem do pierwszej bez niego agresorzy przehandlowali przez poziom co najmniej 50% jego wartości; zdjęte: poniżej 10% (przy cenie: do 0,1% od najlepszej ceny swojej strony); 10–50% albo okno bez pełnej taśmy — niejednoznaczne; cena poza 20 widocznymi poziomami — wynik nieznany',
+          'A large order ends when the level fails to hold its value for two snapshots in a row. Eaten: between the last snapshot with the order and the first without it, aggressors traded through the level for at least 50% of its value; pulled: under 10% (near the price: within 0.1% of the best price on its side); 10–50% or a window without the full tape — unclear; price beyond the 20 visible levels — unknown'
+        ),
+        kinds: ['LIVE'],
+        refresh: tr('co migawkę arkusza', 'every book snapshot'),
+        caveat: tr(
+          'Migawki co ~12 s: zlecenie postawione i zdjęte między migawkami nie jest widoczne. Pomiar BTC 28–29.11 (24 h, 610 zakończeń w zasięgu): zjedzone 2,3%, zdjęte przy cenie 4,1%, zdjęte dalej 91,5%. Zdjęcie to nie dowód manipulacji: animatorzy rynku przesuwają kwotowania.',
+          'Snapshots every ~12 s: an order placed and pulled between snapshots is not seen. BTC measurement 28–29 Nov (24 h, 610 endings within range): eaten 2.3%, pulled near the price 4.1%, pulled further away 91.5%. A pull is not proof of manipulation: market makers move their quotes.'
+        ),
+      },
+      {
         metric: tr('Heatmapa likwidacji w czasie (W sesji)', 'Liquidation heatmap over time (In session)'),
         source: tr(
           'Mapy likwidacji skanera HyperQuant (pozycje kont odczytane z Hyperliquid clearinghouseState): migawka co 5 min w gałęzi historii repo danych, najnowsza kolumna z bieżącej mapy',

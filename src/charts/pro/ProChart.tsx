@@ -26,7 +26,7 @@ import { DomLadder, PickCard, TapePanel, compact } from './chart/FlowPanels';
 import { Hip3PublicFlow, type Hip3FlowTab } from '../../views/flow/Hip3PublicFlow';
 import { isHip3DeskFlow } from '../../views/flow/hip3Flow';
 import { HoverSignal, Legend } from './chart/Legend';
-import { LOT_FLOOR, type LiquidityPick } from './chart/liquidity';
+import { LOT_FLOOR, type LiquidityPick, type LotStats } from './chart/liquidity';
 import { type FrameQuality, IMAGE_FAILED, brandedScreenshot, downloadCanvas, fileStamp } from './chart/screenshot';
 import { defaultFrameTitle, mapQuality, tapeQuality } from './chart/frame';
 import type { FrameSource } from './chart/FrameDialog';
@@ -1400,7 +1400,7 @@ export const ProChart: React.FC<{
                 <Suspense fallback={null}>
                 <IndicatorsDialog
                   s={settings}
-                  layers={flowLayers(settings, iv.ms, liq, whales, bigUsd)}
+                  layers={flowLayers(settings, iv.ms, liq, whales, bigUsd, ctrlRef.current?.lotStats() ?? null)}
                   panes={narrow ? [] : PANE_ITEMS}
                   panesTab={<PanesTab s={settings} grid4={layout === 4} narrow={narrow} onChange={update} />}
                   section={indicatorsSection}
@@ -1944,6 +1944,16 @@ function liqHint(liq: LiqMapState): string {
   }
 }
 
+/** Wyniki końca dużych zleceń w widoku do opisu warstwy; bez warstwy albo bez zakończonych — pusto. */
+function lotStatsText(s: LotStats | null, lang: 'pl' | 'en'): string {
+  if (!s) return '';
+  const ended = s.eaten + s.pulled + s.pulledNear + s.unclear;
+  if (ended === 0) return '';
+  return lang === 'pl'
+    ? ` · w widoku: ${ended} zakończonych w zasięgu arkusza — zjedzone ${s.eaten}, zdjęte ${s.pulled + s.pulledNear} (przy cenie ${s.pulledNear}), niejednoznaczne ${s.unclear}`
+    : ` · in view: ${ended} ended within the book's range — eaten ${s.eaten}, pulled ${s.pulled + s.pulledNear} (near the price ${s.pulledNear}), unclear ${s.unclear}`;
+}
+
 function whaleHint(w: WhaleLayer | null, coin: string): string {
   const m = w?.markets[coin];
   if (!w || !m) return tr('Skaner nie publikuje teraz warstwy wielorybów — linie ukryte', 'The scanner is not publishing the whale layer right now — lines hidden');
@@ -1954,7 +1964,7 @@ function whaleHint(w: WhaleLayer | null, coin: string): string {
 }
 
 /** Warstwy orderflow na wykresie ceny (sekcja „Orderflow” okna wskaźników): opis z progami i powód, gdy nie działają. */
-function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whales: WhaleLayer | null, bigUsd: number): ToggleItem[] {
+function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whales: WhaleLayer | null, bigUsd: number, lots: LotStats | null): ToggleItem[] {
   const big = `${compact(bigUsd)} USD${s.bigTradeUsd === 0 ? tr(' (próg automatyczny)', ' (automatic threshold)') : ''}`;
   // Bąble: próg ręczny z ustawień albo reguła przyczynowa (wśród największych z poprzednich 20 świec w chwili wykonania)
   const bubbleFrom =
@@ -1999,8 +2009,8 @@ function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whal
       key: 'showLots',
       label: tr('Duże zlecenia w arkuszu', 'Large orders in the book'),
       hint: tr(
-        `Poziom arkusza, na którym średnie zlecenie jest w 1% największych z ostatnich 30 min tego rynku (co najmniej ${compact(bigUsd * LOT_FLOOR)} USD): linia przez czas, gdy jest w arkuszu (przygaszona po zniknięciu); po 30 s w arkuszu podpis „liczba zleceń × średnia wartość” — od otwarcia strony, a z zapisem serwera z ostatniej doby`,
-        `A book level where the average order is in the top 1% of this market's last 30 min (at least ${compact(bigUsd * LOT_FLOOR)} USD): a line for as long as it rests in the book (dimmed after it disappears); after 30 s in the book a label “order count × average value” — since the page opened, plus the server's recording of the last day`
+        `Poziom arkusza, na którym średnie zlecenie jest w 1% największych z ostatnich 30 min tego rynku (co najmniej ${compact(bigUsd * LOT_FLOOR)} USD): linia przez czas, gdy jest w arkuszu (przygaszona po zniknięciu); po 30 s w arkuszu podpis „liczba zleceń × średnia wartość” — od otwarcia strony, a z zapisem serwera z ostatniej doby. Koniec linii z taśmy: kropka — zjedzone (agresorzy przehandlowali przez poziom co najmniej połowę jego wartości), linia przerywana — zdjęte bez transakcji, × — zdjęte przy cenie (do 0,1% od najlepszej ceny)${lotStatsText(lots, 'pl')}`,
+        `A book level where the average order is in the top 1% of this market's last 30 min (at least ${compact(bigUsd * LOT_FLOOR)} USD): a line for as long as it rests in the book (dimmed after it disappears); after 30 s in the book a label “order count × average value” — since the page opened, plus the server's recording of the last day. Line ends from the tape: a dot — eaten (aggressors traded through at least half of the level's value), a dashed line — pulled with no trades, × — pulled near the price (within 0.1% of the best price)${lotStatsText(lots, 'en')}`
       ),
       swatch: 'bg-gradient-to-r from-of-buy-ink to-of-sell-ink',
     },

@@ -182,6 +182,10 @@ export const LIVE_NOTE: Record<string, string> = {
     ' Kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta. Skala logarytmiczna względem widoku: kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach (np. od ok. 1 do ok. 70 mln USD na BTC).',
     ' Columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty. A logarithmic, view-relative scale: colour runs from the 75th to the 99.5th percentile of bucket notional in the visible columns (e.g. from about USD 1M to about 70M on BTC).'
   ),
+  showLots: tr(
+    ' Koniec linii z taśmy w oknie zniknięcia (~12 s między migawkami): kropka — zjedzone (obrót agresorów przez poziom ≥ 50% jego wartości), przerywana — zdjęte bez transakcji, × — zdjęte do 0,1% od najlepszej ceny.',
+    ' Line ends from the tape in the disappearance window (~12 s between snapshots): a dot — eaten (aggressor turnover through the level ≥ 50% of its value), dashed — pulled with no trades, × — pulled within 0.1% of the best price.'
+  ),
   premium: tr(
     ' Pole premium kanału activeAssetCtx od otwarcia strony (serwer nie nagrywa premii ani oracle); na rynkach HIP-3 oracle to cena instrumentu bazowego od wydawcy rynku, a poza notowaniami rynku bazowego świece desku nie mają wartości.',
     ' The premium field of the activeAssetCtx channel since the page opened (the server records neither the premium nor the oracle); on HIP-3 markets the oracle is the underlying’s price from the market deployer, and outside the underlying’s trading hours desk candles have no value.'

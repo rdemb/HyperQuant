@@ -4,6 +4,13 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Uczciwość płynności: duże zlecenia zjedzone czy zdjęte (2026-11-29)
+<!-- co-nowego: grupa=wykres | pl=Duże zlecenia w arkuszu: zjedzone czy zdjęte, z taśmy | en=Large orders in the book: eaten or pulled, from the tape -->
+- Warstwa „Duże zlecenia w arkuszu” pokazuje teraz, jak skończyło się każde zlecenie. Kropka na końcu linii oznacza zjedzone: agresorzy przehandlowali przez poziom co najmniej połowę jego wartości w oknie zniknięcia. Linia przerywana oznacza zdjęte bez transakcji, a × zdjęte do 0,1% od najlepszej ceny. Częściowo zjedzone (10–50%) i okno bez pełnej taśmy są niejednoznaczne. Opis warstwy podaje liczby dla widoku.
+- Pomiar przed interfejsem na 24 h BTC (28–29.11, bliska agregacja, migawki co ~12 s, 610 zakończeń w zasięgu arkusza): zjedzone 2,3%, częściowo 2,1%, zdjęte przy cenie 4,1%, zdjęte dalej 91,5%, zwykle ok. 0,29% od najlepszej ceny po ok. 25 s. Ta sama klasyfikacja w kodzie strony dała na tych danych 2,2%, 2,3%, 4,5% i 91,0%.
+- Zlecenie kończy się dopiero po dwóch migawkach z rzędu bez jego wartości. Bez tej tolerancji 33% „zniknięć” wracało na tę samą cenę w następnej migawce (chwilowy spadek wielkości poziomu), a linie były pocięte. Z tolerancją takich powrotów jest 2,5%.
+- Wiersz w Rodowodzie danych: migawki co ~12 s nie pokazują zleceń postawionych i zdjętych między nimi, a zdjęcie nie jest dowodem manipulacji (animatorzy przesuwają kwotowania).
+
 ### Heatmapa likwidacji: skala logarytmiczna (2026-11-29)
 <!-- co-nowego: grupa=wykres | pl=Heatmapa likwidacji w skali logarytmicznej: widać także mniejsze skupiska | en=Liquidation heatmap on a log scale: smaller clusters show too -->
 - Pierwszy zrzut na produkcji (BTC 15m, 29.11 16:50 UTC) pokazał jedną komórkę: klaster longów za 104 mln USD. Nominały kubełków mają długi ogon (mediana 0,43 mln USD, 99,5. percentyl 71 mln), więc skala liniowa przejęta z mapy ciepła arkusza gasiła resztę. Przy domyślnym kontraście widać było 2,9% kubełków.

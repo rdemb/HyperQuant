@@ -76,7 +76,7 @@ Hyperliquid is an on-chain exchange: every trade on its public tape carries the 
 - **Footprint from the real tape**: Bid × Ask, Delta and Volume styles, POC, 70% value area, diagonal imbalances and stacked zones.
 - **Order-book heatmap**, aggressor bubbles, bursts, maker walls, icebergs and large resting orders; whale positions under a pseudonym valid for one UTC day, never an address.
 - **Delta and CVD** reset per Asia, London and New York session, UTC day or week; optional Binance and Bybit comparison.
-- **Indicators**: daily and session VWAP with σ bands, visible-range and fixed-range volume profile, TPO day profile, initial balance with extensions, PDH/PDL, liquidation clusters and a liquidation heatmap over time (7 days of 5-minute snapshots of the scanner map, built from on-chain positions, not estimated).
+- **Indicators**: daily and session VWAP with σ bands, visible-range and fixed-range volume profile, TPO day profile, initial balance with extensions, PDH/PDL, liquidation clusters and a liquidation heatmap over time (7 days of 5-minute snapshots of the scanner map, built from on-chain positions, not estimated), and large resting orders marked as eaten or pulled from the tape.
 - **Replay** of the last 24 hours of recorded tape and book at 1×, 5×, 15× or 60×, with links to a chosen moment.
 - **Layouts by phase of the day**, 1/2/4-chart grids, TradingView-style drawing tools, and price alerts delivered by Web Push even with the page closed.
 - **Order Flow liquidity heatmap**: the order book over the last 5, 15 or 60 minutes with best bid and ask lines and aggressor bubbles, filled from the server recording, above the price ladder and tape.

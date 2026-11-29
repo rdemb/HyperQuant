@@ -1,4 +1,4 @@
-import type { BookQuality, BookSnapshot } from '../hl/parse';
+import type { BookQuality, BookSnapshot, Side } from '../hl/parse';
 
 /**
  * Historia arkusza zleceń z kanału `l2Book`: migawki 20 poziomów na stronę w jednej agregacji ceny
@@ -95,6 +95,15 @@ export interface LargeLot {
   /** Wartość poziomu (USD) i liczba zleceń w migawce z największym średnim zleceniem. */
   usd: number;
   orders: number;
+  /** Ostatnia migawka ze zleceniem: czas, wartość poziomu (USD) i najlepsza cena strony zlecenia. */
+  lastAt: number;
+  lastUsd: number;
+  lastBest: number;
+  /**
+   * Koniec: 'gone' — zniknęło w zasięgu widocznych poziomów (`to` = pierwsza migawka bez niego), 'far' — cena odjechała
+   * poza zasięg na dłużej niż LOT_GAP_MS; null — trwa albo jeszcze nie wiadomo (czeka na migawkę albo na powrót ceny).
+   */
+  end: 'gone' | 'far' | null;
 }
 
 /**
@@ -116,6 +125,12 @@ export function lotThreshold(frames: readonly BookFrame[], floorUsd: number, q =
 const LOT_HOLD = 0.75;
 /** Cena poza widocznymi poziomami migawki (20 na stronę): zlecenie czeka najwyżej tyle ms na powrót ceny w zasięg. */
 export const LOT_GAP_MS = 60_000;
+/**
+ * Tyle migawek z rzędu poziom może nie mieścić zlecenia, zanim zlecenie się kończy: chwilowy spadek wielkości poziomu
+ * (odświeżenie kwotowania między migawkami co ~12 s) nie tnie linii. Pomiar 28–29.11 (BTC, 24 h): bez tolerancji 33%
+ * „zniknięć” wracało na tę samą cenę w następnej migawce, z tolerancją jednej migawki — 2,5%.
+ */
+export const LOT_MISS = 1;
 
 /** Cena głębiej niż najdalszy widoczny poziom strony zlecenia (bidy malejąco, aski rosnąco). */
 function beyond(f: BookFrame, l: LargeLot): boolean {
@@ -127,13 +142,16 @@ function beyond(f: BookFrame, l: LargeLot): boolean {
  * Duże zlecenia z kolejnych migawek jednej agregacji (rosnąco po czasie), w kolejności pojawienia się. Start: średnie
  * zlecenie poziomu od `minUsd`. Dołączenie drobnych zleceń obniża średnią, ale duże zlecenie nadal stoi, więc koniec
  * dopiero, gdy poziom nie mieści LOT_HOLD jego wartości, stracił tyle od poprzedniej migawki (zdjęte albo wypełnione)
- * albo zniknął z arkusza. Poza widocznymi poziomami zlecenie trwa bez przedłużania linii, najwyżej LOT_GAP_MS.
+ * albo zniknął z arkusza przez więcej niż LOT_MISS migawek z rzędu. Poza widocznymi poziomami zlecenie trwa bez
+ * przedłużania linii, najwyżej LOT_GAP_MS. Jak się skończyło (zjedzone czy zdjęte), mówi `lotEnd` z taśmy.
  */
 export function largeLots(frames: readonly BookFrame[], minUsd: number): LargeLot[] {
-  const live = new Map<string, { lot: LargeLot; size: number; prev: number }>();
+  const live = new Map<string, { lot: LargeLot; size: number; prev: number; miss: number; missAt: number }>();
   const out: LargeLot[] = [];
   for (const f of frames) {
     const seen = new Set<string>();
+    const bestBid = f.nBids > 0 ? f.px[0] : Number.NaN;
+    const bestAsk = f.px.length > f.nBids ? f.px[f.nBids] : Number.NaN;
     for (let i = 0; i < f.px.length; i++) {
       const orders = f.n[i];
       const usd = f.sz[i] * f.px[i];
@@ -145,6 +163,10 @@ export function largeLots(frames: readonly BookFrame[], minUsd: number): LargeLo
         seen.add(key);
         cur.lot.to = f.t;
         cur.prev = usd;
+        cur.miss = 0;
+        cur.lot.lastAt = f.t;
+        cur.lot.lastUsd = usd;
+        cur.lot.lastBest = bid ? bestBid : bestAsk;
         if (orders >= 1 && usd / orders > cur.lot.usd / cur.lot.orders) {
           cur.lot.usd = usd;
           cur.lot.orders = orders;
@@ -153,16 +175,23 @@ export function largeLots(frames: readonly BookFrame[], minUsd: number): LargeLo
       }
       if (!(orders >= 1) || usd / orders < minUsd) continue;
       seen.add(key);
-      const lot: LargeLot = { px: f.px[i], bid, from: f.t, to: f.t, open: true, usd, orders };
-      live.set(key, { lot, size: usd / orders, prev: usd });
+      const lot: LargeLot = { px: f.px[i], bid, from: f.t, to: f.t, open: true, usd, orders, lastAt: f.t, lastUsd: usd, lastBest: bid ? bestBid : bestAsk, end: null };
+      live.set(key, { lot, size: usd / orders, prev: usd, miss: 0, missAt: 0 });
       out.push(lot);
     }
-    for (const [key, { lot }] of live) {
+    for (const [key, e] of live) {
       if (seen.has(key)) continue;
+      const lot = e.lot;
       const far = beyond(f, lot);
       if (far && f.t - lot.to <= LOT_GAP_MS) continue;
-      if (!far) lot.to = f.t;
+      if (!far && e.miss < LOT_MISS) {
+        if (e.miss === 0) e.missAt = f.t;
+        e.miss++;
+        continue;
+      }
+      if (!far) lot.to = e.miss > 0 ? e.missAt : f.t;
       lot.open = false;
+      lot.end = far ? 'far' : 'gone';
       live.delete(key);
     }
   }
@@ -170,6 +199,45 @@ export function largeLots(frames: readonly BookFrame[], minUsd: number): LargeLo
   const last = frames[frames.length - 1];
   for (const { lot } of live.values()) if (lot.to < last.t) lot.open = false;
   return out;
+}
+
+/**
+ * Wynik końca dużego zlecenia z taśmy (Uczciwość płynności): 'eaten' — zjedzone, 'pulledNear' — zdjęte przy cenie,
+ * 'pulled' — zdjęte dalej od ceny, 'unclear' — niejednoznaczne (częściowo zjedzone albo okno bez pełnej taśmy),
+ * 'far' — cena odjechała poza zasięg arkusza, więc nie wiadomo.
+ */
+export type LotEnd = 'eaten' | 'pulledNear' | 'pulled' | 'unclear' | 'far';
+/** Zjedzone: obrót agresorów po cenie poziomu lub przez nią w oknie zniknięcia ≥ tyle wartości poziomu przy ostatnim widoku. */
+export const LOT_EATEN = 0.5;
+/** Poniżej tego udziału obrotu zlecenie jest zdjęte; między nim a LOT_EATEN — niejednoznaczne. */
+export const LOT_PULLED = 0.1;
+/** Zdjęte „przy cenie”: w ostatniej migawce najwyżej tyle (udział ceny) od najlepszej ceny swojej strony. */
+export const LOT_NEAR = 0.001;
+
+/**
+ * Jak skończyło się duże zlecenie: obrót agresorów w oknie (ostatnia migawka ze zleceniem, pierwsza bez niego] po cenie
+ * poziomu lub przez nią — sprzedaż na bid w kubełku poziomu albo niżej, kupno na ask w kubełku albo wyżej (`step` —
+ * krok agregacji). Pomiar 28–29.11 (BTC, bliska agregacja, 24 h, 610 zniknięć w zasięgu): zjedzone 2,3%, częściowo 2,1%,
+ * zdjęte przy cenie 4,1%, zdjęte dalej 91,5% (mediana 0,29% od najlepszej ceny, ok. 25 s życia). `covered` — czy taśma
+ * pokrywa okno; bez pełnej taśmy wynik niejednoznaczny. null — zlecenie trwa albo jeszcze nie wiadomo.
+ */
+export function lotEnd(
+  l: LargeLot,
+  step: number,
+  trades: (from: number, to: number, fn: (t: number, px: number, sz: number, side: Side) => void) => void,
+  covered: (from: number, to: number) => boolean
+): LotEnd | null {
+  if (l.end === null) return null;
+  if (l.end === 'far') return 'far';
+  if (!covered(l.lastAt, l.to + 1)) return 'unclear';
+  let usd = 0;
+  trades(l.lastAt + 1, l.to + 1, (_t, px, sz, side) => {
+    if (l.bid ? side === -1 && px < l.px + step : side === 1 && px > l.px - step) usd += px * sz;
+  });
+  const share = l.lastUsd > 0 ? usd / l.lastUsd : 0;
+  if (share >= LOT_EATEN) return 'eaten';
+  if (share >= LOT_PULLED) return 'unclear';
+  return Math.abs(l.lastBest - l.px) / l.px <= LOT_NEAR ? 'pulledNear' : 'pulled';
 }
 
 /** Migawki jednej agregacji, rosnąco po czasie. */

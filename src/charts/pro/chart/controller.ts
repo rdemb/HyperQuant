@@ -36,7 +36,7 @@ import { requestHistory } from '../store/serverHistory';
 import { DrawingLayer } from '../draw/layer';
 import { DrawingTools } from '../draw/tools';
 import { FootprintOptions, FootprintPoint, FootprintSeries } from './footprintSeries';
-import { LiquidityLayer, LiquidityPick, LiquiditySource, liquidityLookbackMs, tapeCovered } from './liquidity';
+import { LiquidityLayer, LiquidityPick, LiquiditySource, type LotStats, liquidityLookbackMs, tapeCovered } from './liquidity';
 import { LiqHeatLayer } from './liqHeatLayer';
 import { liqHeatOf } from '../store/liqHeat';
 import type { LiqMap } from '../../../utils/liqMap';
@@ -490,6 +490,8 @@ export class ProChartController {
       version: () => store.version,
       history: () => store.historyVersion,
       usdScale: () => usdScaleOf(store.coin),
+      // Taśma transakcji: czy duże zlecenie zjedzono, czy zdjęto (`lotEnd`)
+      trades: (from, to, fn) => store.tape.forEach(from, to, fn),
     };
     this.chart = createChart(container, chartOptions());
     this.applyTimeFormat();
@@ -1296,6 +1298,11 @@ export class ProChartController {
    * Źródło warstwy „Profile okresów” do plakietki w legendzie: wartość ostatniego zamkniętego okresu (z taśmy LIVE, ze świec
    * MODEL) i interwał świec wykresu, gdy na ekranie są okresy z profilu świec wykresu (poza zasięgiem jednego źródła).
    */
+  /** Duże zlecenia w widoku według wyniku końca (opis warstwy „Duże zlecenia”); null — warstwa wyłączona. */
+  lotStats(): LotStats | null {
+    return this.liquidity.lotStats();
+  }
+
   periodValue(): PeriodSource {
     return { last: this.overlay.periodValue, fallbackMs: this.overlay.periodFallback ? this.series.interval.ms : null };
   }
