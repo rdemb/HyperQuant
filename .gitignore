@@ -65,3 +65,7 @@ ui-check/
 
 # Lokalne sekrety wrangler dev (workers/*)
 .dev.vars
+
+# Badania: pobrane dane i środowisko Pythona
+scripts/research/**/.cache/
+__pycache__/
