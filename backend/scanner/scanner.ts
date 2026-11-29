@@ -60,6 +60,11 @@ export interface ScannerDeps {
    * harmonogram rynku skanera zostaje bez zmian
    */
   alt?: { rest: HlRest; due: (now: number, limit: number) => string[]; failed: (addr: string, now: number) => void };
+  /**
+   * Etap M2-0 (pomiar): odczyty pozycji HIP-3 jednej giełdy (`clearinghouseState` z `dex`) z własną kolejką i budżetem;
+   * wynik trafia tylko do pomiaru (`onState`), księga i mapa rynku skanera bez zmian
+   */
+  xyz?: { dex: string; rest: HlRest; due: (now: number, limit: number) => string[]; onState: (addr: string, state: unknown, t: number) => void; failed: (addr: string, now: number) => void };
 }
 
 /**
@@ -73,6 +78,7 @@ export class Scanner {
   private scanTimes: number[] = [];
   private altScans = 0;
   private altTimes: number[] = [];
+  private xyzTimes: number[] = [];
   readonly prices: PriceRange;
   readonly confirmer: LiqConfirmer;
   private since: number;
@@ -173,6 +179,27 @@ export class Scanner {
     return ok;
   }
 
+  /** M2-0: odczytuje do `limit` kont z kolejki pozycji HIP-3 (`xyz`); zwraca liczbę udanych odczytów (bez `xyz` — 0). */
+  async scanXyz(limit: number): Promise<number> {
+    const x = this.d.xyz;
+    if (!x) return 0;
+    let ok = 0;
+    for (const addr of x.due(this.now(), limit)) {
+      const st = await x.rest.info({ type: 'clearinghouseState', user: addr, dex: x.dex }, 2);
+      if (st === null) {
+        x.failed(addr, this.now());
+        continue;
+      }
+      const t = this.now();
+      x.onState(addr, st, t);
+      this.xyzTimes.push(t);
+      ok++;
+    }
+    const cutoff = this.now() - 60_000;
+    this.xyzTimes = this.xyzTimes.filter((t) => t >= cutoff);
+    return ok;
+  }
+
   /** Odczyty z kolejki rynków głównych od ostatniego wywołania (licznik do minutowego wpisu w dzienniku). */
   takeAltScans(): number {
     const n = this.altScans;
@@ -253,6 +280,7 @@ export class Scanner {
       if (this.d.extraMapsWhy) Object.assign(status, { liqMapWhy: this.d.extraMapsWhy() });
       // Tempo kolejki rynków głównych (odczyty w ostatniej minucie): budżet za mały na świeże mapy widać bez dziennika
       if (this.d.alt) Object.assign(status, { altScansLastMin: this.altTimes.filter((t) => t >= asOf - 60_000).length });
+      if (this.d.xyz) Object.assign(status, { xyzScansLastMin: this.xyzTimes.filter((t) => t >= asOf - 60_000).length });
     }
     let cohortsJson: string | null = null;
     if (this.d.cohorts) {
