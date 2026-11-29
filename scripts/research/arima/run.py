@@ -15,6 +15,7 @@ import argparse
 import datetime as dt
 import json
 import math
+import time
 import urllib.error
 import urllib.request
 import warnings
@@ -41,14 +42,19 @@ MODELS = ['har', 'bench', 'arima', 'garch']
 # --- dane -------------------------------------------------------------------------------------------------------------
 
 def http(url: str, body: dict | None = None) -> bytes | None:
+    """GET/POST; 404 → None; limit zapytań (429) i błędy serwera — do 5 ponowień z rosnącą przerwą."""
     req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(), headers={'content-type': 'application/json', 'user-agent': 'hyperquant-research'})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.read()
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        raise
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code != 429 and e.code < 500 or attempt == 5:
+                raise
+        time.sleep(15 * (attempt + 1))
+    return None
 
 
 def ledger_records(first: dt.date, last: dt.date) -> list[dict]:
@@ -184,7 +190,7 @@ def verdict(dm: dict) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument('--cutoff', default='2026-11-29T12:00:00Z')
-    ap.add_argument('--from', dest='first', default='2026-09-01')
+    ap.add_argument('--from', dest='first', default='2026-10-22', help='pierwszy dzień dziennika')
     ap.add_argument('--hours', type=int, default=0, help='tylko pierwsze N godzin (próba)')
     ap.add_argument('--workers', type=int, default=4)
     ap.add_argument('--out', default=str(HERE / 'results.json'))
