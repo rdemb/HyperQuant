@@ -55,6 +55,18 @@ describe('M2-0: pomiar pozycji HIP-3 giełdy xyz', () => {
     expect(s.xyzDue(T0 + HOUR + 30_000, 3)).not.toContain('0xbig');
   });
 
+  it('po restarcie (bez obrotu w pamięci) kandydaci z kont widzianych na taśmach xyz: najświeżej widziane pierwsze, po kontach z obrotem', () => {
+    const before = shadow();
+    before.onTrade(trade('xyz:GOLD', ['0xold', '0xold2'], 3600, 1, T0 - 3 * 24 * HOUR), () => true);
+    before.onTrade(trade('xyz:GOLD', ['0xrecent', '0xrecent2'], 3600, 1, T0 - HOUR), () => true);
+    const s = MarketShadow.fromJSON(JSON.parse(JSON.stringify(before.toJSON())), T0);
+    s.setCoins(['BTC', 'ETH', 'xyz:GOLD', 'xyz:SP500', 'xyz:NVDA']);
+    expect(s.xyzDue(T0, 3)).toEqual(['0xrecent', '0xrecent2', '0xold']);
+    // Nowa transakcja po restarcie (obrót) wyprzedza konta znane tylko z pomiaru M0
+    s.onTrade(trade('xyz:SP500', ['0xnew', '0xnew2'], 7300, 1, T0), () => true);
+    expect(s.xyzDue(T0, 2)).toEqual(['0xnew', '0xnew2']);
+  });
+
   it('status: pole xyzProbe dopiero po odczytach; stan (pozycje, odczyty, OI) przetrwa zapis i odczyt', () => {
     const s = shadow();
     expect(s.status(T0, { inBook: () => true })).not.toHaveProperty('xyzProbe');

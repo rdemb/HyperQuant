@@ -7,6 +7,7 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 ### Pomiar pozycji HIP-3 dla map likwidacji złota, S&P 500 i akcji, etap M2-0 (2026-11-29)
 <!-- co-nowego: ukryj -->
 - Skaner może czytać pozycje na giełdzie HIP-3 `xyz` (złoto, S&P 500, NVDA i ok. 120 innych rynków z otwartymi pozycjami) osobną kolejką z własnym budżetem `HQ_XYZ_WEIGHT_PER_MIN`, domyślnie wyłączoną. Hyperliquid zwraca te pozycje tylko w zapytaniu z polem `dex`, więc każde konto wymaga osobnego odczytu. Kandydaci to konta z obrotem na taśmach `xyz`, a kolejność wyznacza wiek odczytu, udział konta w obrocie i udział jego pozycji w rynkach `xyz`.
+- Po restarcie skanera kolejka bierze kandydatów także z kont widzianych na taśmach `xyz` w 7 dniach (pomiar M0, zapisany w stanie), a nie tylko z obrotu od startu. Linia startowa ostrzega o małym budżecie kolejki rynków głównych tylko wtedy, gdy ściskają go inne budżety, a nie gdy część świadomie idzie na ten pomiar.
 - Wynik to tylko pomiar w `status.json` (`xyzProbe`): ile kont odczytano, ile ma pozycje i jakie pokrycie oraz wiek dałaby mapa dla 12 największych rynków `xyz`. Strona się nie zmienia. Na tych liczbach zapadnie decyzja, czy i z jakim budżetem robić mapy likwidacji dla akcji i surowców.
 
 ### Zegar zadań w Cloudflare i alarm kolejki map M1 (2026-11-29)
