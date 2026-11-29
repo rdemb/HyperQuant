@@ -84,7 +84,7 @@ Hyperliquid is an on-chain exchange: every trade on its public tape carries the 
 
 ### Analytics and learning
 
-- **Verifiable forecast ledger**: BTC 1 h and 4 h return quantiles from a seasonal log-HAR + FHS model, touch probabilities for key levels, CRPSS against a benchmark, and Brier/BSS against the distance baseline (a reflection formula) as well as the base rate. [Results](https://hyperquant.tech/en/results/).
+- **Verifiable forecast ledger**: BTC 1 h and 4 h return quantiles from a seasonal log-HAR + FHS model, touch probabilities for key levels, CRPSS against a benchmark, and Brier/BSS against the distance baseline (a reflection formula) as well as the base rate. [Results](https://hyperquant.tech/en/results/). A pre-registered test against ARIMA and AR(1)-GARCH(1,1) on the logged forecasts: [article](https://hyperquant.tech/blog/2026-11-29-arima-garch-bitcoin-forecast-test/), [code](scripts/research/arima/).
 - **Lessons**: six "What would you do?" exercises on real BTC days, an atlas of the chart indicators, and the Folklore lab, which tests popular day-trading rules with a pre-registered forward test.
 - **Research**: Hyperliquid HIP-4 outcome markets against the desk model, order-book mechanics from the literature (OFI, Hawkes, microprice), VPIN, Kyle's λ, Hurst and regime detection.
 - **AI agents**: [`hyperquant-mcp`](mcp/README.md), a read-only MCP server that gives Claude Desktop and other MCP clients the same BTC market context (`npx -y hyperquant-mcp@0.1.5`).

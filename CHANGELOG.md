@@ -4,6 +4,13 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Badanie: ARIMA i ARIMA–GARCH jako rywale modelu prognoz (2026-11-29)
+<!-- co-nowego: grupa=prognozy | pl=Badanie: czy ARIMA prognozuje BTC lepiej niż model desku (artykuł na blogu) | en=Study: does ARIMA forecast BTC better than the desk model (blog article) -->
+- Pytanie czytelnika spod posta na Facebooku: czy klasyczna ARIMA nie prognozowałaby lepiej? Plan testu i kod (`scripts/research/arima/`) trafiły do repozytorium przed policzeniem wyników. Zbiór to wszystkie rozstrzygnięte prognozy zwrotu BTC z dziennika od 22.10 do 29.11 12:00 UTC (3640 na 1 h, 3628 na 4 h). Ocena to ten sam CRPS co na stronie wyników i test Diebolda–Mariano z wariancją Neweya–Westa.
+- Na 1 h ARIMA przegrywa z modelem desku (p = 0,0002) i nie różni się od benchmarku. AR(1)–GARCH(1,1) z rozkładem t remisuje z modelem desku (p = 0,47). Na 4 h każde porównanie to remis, bo 38 dni nie wystarcza do rozróżnienia różnic rzędu 1–2%.
+- Model desku ma za szeroki środek rozkładu: przedział 80% objął 84% wyników. GARCH jest za wąski: 77%.
+- Artykuł po angielsku na blogu, z wykresem umiejętności CRPS i tabelami. Blok kodu we wpisie przewija się na telefonie w poziomie, zamiast rozpychać stronę.
+
 ### Pomiar HIP-3: obrót kont przetrwa restart skanera (2026-11-29)
 <!-- co-nowego: ukryj -->
 - Po trzech godzinach pomiaru (12:36 UTC) pokrycie największych rynków `xyz` rosło o 0,4–1,2 punktu procentowego na godzinę. Kolejka odczytała 2712 kont, prawie tylko tych z obrotem na taśmach od ostatniego restartu. Pula 60,7 tys. kont z pomiaru M0 praktycznie nie dostawała odczytów, bo po restarcie skaner znał ich ostatnie wystąpienie, ale nie obrót.
