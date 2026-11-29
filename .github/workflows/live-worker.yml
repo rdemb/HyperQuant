@@ -30,6 +30,8 @@ jobs:
       # Identyfikator konta z sekretu albo zmiennej; bez nich odczytywany z tokenu (token z dostępem do jednego konta)
       ACCOUNT_ID_SET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID }}
       LIVE_PUSH_TOKEN: ${{ secrets.LIVE_PUSH_TOKEN }}
+      # Zegar zadań GitHub Actions (workers/live/src/clock.ts): token z jednym uprawnieniem Actions do tego repozytorium
+      GH_DISPATCH_TOKEN: ${{ secrets.GH_DISPATCH_TOKEN }}
       LIVE_URL_SET: ${{ vars.LIVE_URL }}
       WRANGLER: npx --yes wrangler@4.150.0
     steps:
@@ -69,6 +71,11 @@ jobs:
           $WRANGLER deploy
           # Sekret Workera z sekretu repozytorium (stdin — nie trafia do dziennika ani linii polecenia)
           printf '%s' "$LIVE_PUSH_TOKEN" | $WRANGLER secret put LIVE_PUSH_TOKEN
+          if [ -n "$GH_DISPATCH_TOKEN" ]; then
+            printf '%s' "$GH_DISPATCH_TOKEN" | $WRANGLER secret put GH_DISPATCH_TOKEN
+          else
+            echo "::notice::Brak sekretu GH_DISPATCH_TOKEN: zegar zadań GitHub milczy, zostaje harmonogram GitHub (gubi przebiegi)."
+          fi
 
       # Adres przekaźnika w podsumowaniu przebiegu: do zmiennej LIVE_URL i HQ_LIVE_URL skanera. Nowy adres potrzebuje
       # chwili na certyfikat, stąd do 3 minut prób

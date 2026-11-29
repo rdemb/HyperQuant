@@ -13,3 +13,11 @@ class_name = "LiveTail"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["LiveTail"]
+
+# Zegar zadań GitHub Actions (src/clock.ts): nadzór danych co 30 min, niezależna weryfikacja dziennika co 6 h.
+# Harmonogram GitHub gubi przebiegi; sekret GH_DISPATCH_TOKEN wgrywa workflow live-worker.yml (bez niego zegar milczy)
+[vars]
+GH_REPO = "rdemb/HyperQuant"
+
+[triggers]
+crons = ["*/30 * * * *", "23 */6 * * *"]

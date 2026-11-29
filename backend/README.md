@@ -173,7 +173,14 @@ Zmiana kodu laboratorium zmienia wektor kontrolny w katalogu (test go pilnuje), 
 pokrycie open interest, opóźnienie odczytów pozycji oraz to, czy publikacja nie zawiera adresu portfela ani adresu IP
 ([scripts/check-data-health.mjs](../scripts/check-data-health.mjs)). Problem otwiera zgłoszenie z etykietą `alert-danych`
 (GitHub wysyła powiadomienie), a powrót świeżych danych zamyka je automatycznie. Ręcznie: `node scripts/check-data-health.mjs`.
-Harmonogram GitHuba jest jednak „best-effort” i w praktyce bywa pomijany, dlatego ta sama ocena działa też na serwerze:
+Kolejka rynków głównych (mapy M1): fakty `altScansLastMin` i `liqMaps` w raporcie, alarm przy mniej niż 30 odczytach/min
+i mapie wypadającej przez wiek odczytów (`ALT_MIN_SCANS`). Harmonogram GitHuba jest „best-effort” i w praktyce gubi większość
+przebiegów (28.11.2026: co 30 min w ustawieniu, co 4–5 h w praktyce), dlatego `data-health.yml` i `ledger-verify.yml`
+uruchamia też **zegar w Cloudflare** (`workers/live/src/clock.ts`, wyzwalacze czasowe Workera przekaźnika, darmowe:
+co 30 min i co 6 h, przez `workflow_dispatch`). Zegar stoi poza serwerem, więc nadzór działa i wtedy, gdy serwer padnie.
+Potrzebuje sekretu repozytorium `GH_DISPATCH_TOKEN`: token GitHub typu fine-grained z dostępem tylko do tego repozytorium
+i jednym uprawnieniem *Actions: Read and write*; workflow `live-worker.yml` wgrywa go do Workera przy wdrożeniu (bez
+sekretu zegar milczy). Ta sama ocena działa też na serwerze:
 
 **Strażnik skanera** ([scripts/watchdog.mjs](../scripts/watchdog.mjs), `hyperquant-watchdog.timer`, co 15 min, instalowany przez `install.sh`;
 działa jako osobny użytkownik `hyperquant-watchdog`, nie root, z kopii kodu w `/opt/hyperquant/watchdog`, której push do repo
@@ -198,7 +205,8 @@ Jednorazowo: gałąź `health` w repo danych z plikiem `.github/workflows/health
 
 ### Niezależna weryfikacja dziennika
 
-Workflow [`.github/workflows/ledger-verify.yml`](../.github/workflows/ledger-verify.yml) w tym repo, co 6 h (`cron: '23 */6 * * *'`)
+Workflow [`.github/workflows/ledger-verify.yml`](../.github/workflows/ledger-verify.yml) w tym repo, co 6 h (`cron: '23 */6 * * *'`,
+uruchamiany też zegarem w Cloudflare, bo harmonogram GitHuba gubi przebiegi)
 i ręcznie: weryfikator z `main` (`verify-ledger.mjs --dir ledger --market`) na pełnym klonie gałęzi `ledger` repo danych,
 na infrastrukturze GitHuba, nie na serwerze desku. Zawsze cała historia git (sprawdzane tylko zmienione pliki, pamięć
 stała). Kotwica `verify/anchor.json` to commit `ledger` z ostatniej udanej weryfikacji: w każdym przebiegu musi nadal być
