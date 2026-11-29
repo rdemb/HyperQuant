@@ -47,6 +47,7 @@ const SOURCES = {
   showSessions: 'LIVE',
   showIb: 'LIVE',
   showLiq: 'LIVE',
+  showLiqHeat: 'LIVE',
   showWhales: 'LIVE',
   showZones: 'LIVE',
   showAuctions: 'LIVE',
@@ -177,6 +178,10 @@ export const LIVE_NOTE: Record<string, string> = {
     ' Klastry: 3 największe przedziały około 0,25% ceny z każdej strony, od 1 mln USD.',
     ' Clusters: the 3 largest bins of about 0.25% of the price on each side, from USD 1M.'
   ),
+  showLiqHeat: tr(
+    ' Kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta. Skala względna widoku: kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach.',
+    ' Columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty. A view-relative scale: colour runs from the 75th to the 99.5th percentile of bucket notional in the visible columns.'
+  ),
   premium: tr(
     ' Pole premium kanału activeAssetCtx od otwarcia strony (serwer nie nagrywa premii ani oracle); na rynkach HIP-3 oracle to cena instrumentu bazowego od wydawcy rynku, a poza notowaniami rynku bazowego świece desku nie mają wartości.',
     ' The premium field of the activeAssetCtx channel since the page opened (the server records neither the premium nor the oracle); on HIP-3 markets the oracle is the underlying’s price from the market deployer, and outside the underlying’s trading hours desk candles have no value.'
@@ -188,11 +193,11 @@ export const LIVE_NOTE: Record<string, string> = {
 };
 
 /** Warstwy z migawek skanera (plik z `asOf`): po 2 min wiek zamiast LIVE. */
-const SCANNER = new Set(['showLiq', 'showWhales']);
+const SCANNER = new Set(['showLiq', 'showLiqHeat', 'showWhales']);
 /** Plakietka „—” warstwy, której danych rynek nie ma (`marketCaps`); null — rynek ma te dane. */
 function missingOn(key: string, coin: string): LayerBadge | null {
   const caps = capsOf(coin);
-  if (key === 'showLiq' && !caps.liqMap) return { tone: 'neutral', text: NO_LIQMAP_BADGE, hint: noLiqMapWhyOf(coin) };
+  if ((key === 'showLiq' || key === 'showLiqHeat') && !caps.liqMap) return { tone: 'neutral', text: NO_LIQMAP_BADGE, hint: noLiqMapWhyOf(coin) };
   if (key === 'cone' && !caps.forecasts) return { tone: 'neutral', text: NO_FORECASTS_BADGE, hint: noScannerWhyOf(coin) };
   if (key === 'showBlogMap' && !caps.blog) return { tone: 'neutral', text: BTC_ONLY_BADGE, hint: BLOG_ONLY_WHY };
   if (key === 'outcomes' && !caps.outcomes) return { tone: 'neutral', text: BTC_ONLY_BADGE, hint: OUTCOMES_ONLY_WHY };
@@ -308,6 +313,7 @@ const LAYER_LABEL: Record<keyof typeof LAYERS_OFF, string> = {
   showSessions: tr('Sesje', 'Sessions'),
   showIb: 'IB',
   showLiq: tr('Klastry likw.', 'Liq. clusters'),
+  showLiqHeat: tr('Heatmapa likw.', 'Liq. heatmap'),
   showWhales: tr('Wieloryby', 'Whales'),
   showZones: tr('Strefy', 'Zones'),
   showAuctions: tr('Niedok. aukcje', 'Unfinished auctions'),

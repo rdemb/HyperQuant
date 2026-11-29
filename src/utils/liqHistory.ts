@@ -16,6 +16,8 @@ import { historyMarketDir } from './tapeHistory.ts';
 export const LIQ_HISTORY_VERSION = 1;
 /** Odstęp migawek (pierwsza mapa w każdym 5-minutowym slocie) */
 export const LIQ_SNAP_MS = 5 * 60_000;
+/** Kolumna obowiązuje do następnej migawki, najwyżej tyle: dłuższa przerwa (restart, mapa poniżej progów) to luka */
+export const LIQ_SNAP_MAX_MS = 15 * 60_000;
 export const LIQ_HOUR_MS = 60 * 60_000;
 export const LIQ_DAY_MS = 86_400_000;
 export const LIQ_INDEX_PATH = 'liq/index.json';

@@ -37,6 +37,9 @@ import { DrawingLayer } from '../draw/layer';
 import { DrawingTools } from '../draw/tools';
 import { FootprintOptions, FootprintPoint, FootprintSeries } from './footprintSeries';
 import { LiquidityLayer, LiquidityPick, LiquiditySource, liquidityLookbackMs, tapeCovered } from './liquidity';
+import { LiqHeatLayer } from './liqHeatLayer';
+import { liqHeatOf } from '../store/liqHeat';
+import type { LiqMap } from '../../../utils/liqMap';
 import { IndicatorOverlay, IndicatorToggles, IndicatorValues, WhaleView } from './overlay';
 import { LegendPart, PaneLegend, deltaStatsParts } from './paneLegend';
 import { densityLimit, keepTicks } from './labelPlacement';
@@ -367,6 +370,11 @@ export class ProChartController {
   private readonly overlay: IndicatorOverlay;
   private readonly periodValues: PeriodValues;
   private readonly liquidity: LiquidityLayer;
+  /** Heatmapa likwidacji w czasie (historia map skanera) pod mapą ciepła arkusza */
+  private readonly liqHeat = new LiqHeatLayer();
+  /** Lewa krawędź widoku (czas) dla historii map likwidacji i chwila ostatniego dociągnięcia plików */
+  private liqHeatFrom = Number.POSITIVE_INFINITY;
+  private liqHeatAt = Number.NEGATIVE_INFINITY;
   private readonly drawLayer = new DrawingLayer();
   private readonly countdown = new CountdownLabel();
   /** Stożek prognozy zakresu z dziennika Desku (wskaźnik „Stożek”). */
@@ -491,7 +499,9 @@ export class ProChartController {
       priceLineColor: PRO.priceLine,
       lastValueVisible: true,
     });
-    // Mapa ciepła pod profilem i pasmami (kolejność dołączenia = kolejność rysowania w tej samej warstwie)
+    // Mapa ciepła pod profilem i pasmami (kolejność dołączenia = kolejność rysowania w tej samej warstwie); heatmapa
+    // likwidacji pod mapą ciepła arkusza
+    this.main.attachPrimitive(this.liqHeat);
     this.liquidity = new LiquidityLayer(liqToggles(settings));
     this.main.attachPrimitive(this.liquidity);
     // Liczby ścian i serii oraz bąbli wybranych na ekran (pomiar układu czyta je z atrybutów, nie z pikseli)
@@ -682,6 +692,12 @@ export class ProChartController {
     if (prev.showBubbles !== s.showBubbles || prev.showClashes !== s.showClashes) this.onRange(this.chart.timeScale().getVisibleLogicalRange());
     this.liquidity.setLabelLimit(densityLimit(s.labelDensity, this.phone));
     this.liquidity.setContrast(s.heatContrast);
+    this.liqHeat.setOn(s.showLiqHeat === true);
+    this.liqHeat.setContrast(s.heatContrast);
+    if (s.showLiqHeat && !prev.showLiqHeat) {
+      this.liqHeatAt = Number.NEGATIVE_INFINITY;
+      this.onRange(this.chart.timeScale().getVisibleLogicalRange());
+    }
     this.zones.setToggles({ showZones: s.showZones, showAuctions: s.showAuctions, history: s.zonesHistory === true });
     this.zones.setParams(this.zoneParams(s));
     if (prev.bigTradeUsd !== s.bigTradeUsd) this.schedule();
@@ -1090,6 +1106,29 @@ export class ProChartController {
   /** Najsilniejsze klastry likwidacji ze skanera (pusta lista = brak aktualnej mapy). */
   setLiqLevels(levels: LiqLevel[]): void {
     this.overlay.setLiq(levels);
+  }
+
+  /** Bieżąca mapa rynku jako najnowsza kolumna heatmapy likwidacji (null — mapa nieaktualna, inny rynek albo powtórka). */
+  setLiqLive(m: LiqMap | null): void {
+    liqHeatOf(this.store)?.setLive(m);
+    if (this.settings.showLiqHeat) this.schedule();
+  }
+
+  /**
+   * Heatmapa likwidacji: kolumny z historii map do chwili zegara magazynu; przy włączonej warstwie pliki od lewej krawędzi
+   * widoku dociągane najwyżej co 30 s (nowa migawka co 5 min, plik bieżącej godziny odświeżany w historii co 5 min).
+   */
+  private syncLiqHeat(bars: readonly ProBar[], ms: number, now: number): void {
+    this.pullLiqHeat(now);
+    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    this.liqHeat.setData(bars, ms, now, h ? h.columns() : [], h?.version ?? -1);
+  }
+
+  private pullLiqHeat(now: number): void {
+    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    if (!h || !Number.isFinite(this.liqHeatFrom) || now - this.liqHeatAt < 30_000) return;
+    this.liqHeatAt = now;
+    void h.ensure(this.liqHeatFrom);
   }
 
   /** Odstęp najnowszej świecy od osi ceny (px): stały, a z mapą ciepła powiększony o drabinę DOM. */
@@ -1649,6 +1688,7 @@ export class ProChartController {
     this.liqSource.near = st.book('near');
     this.liqSource.far = st.book('far');
     this.liquidity.setData(next, ms, this.liqSource, now, this.bigTradeUsd, this.settings.bigTradeUsd);
+    this.syncLiqHeat(next, ms, now);
     this.zones.setData(next, ms, now);
     this.tpo.setData(next, ms, st);
     for (const p of this.plugins) p.setData(next, ms, now, st);
@@ -1930,6 +1970,12 @@ export class ProChartController {
     const ms = this.series.interval.ms;
     const span = Math.max(0, ...this.indShown.map((x) => indicatorDef(x.id).lookback?.(x.params) ?? 0));
     requestHistory(this.store, left - Math.max(span * ms, liquidityLookbackMs(ms, this.settings)));
+    // Historia map likwidacji od lewej krawędzi widoku (pliki 5-minutowych migawek, najwyżej 7 dni)
+    if (left < this.liqHeatFrom) {
+      this.liqHeatFrom = left;
+      this.liqHeatAt = Number.NEGATIVE_INFINITY;
+    }
+    this.pullLiqHeat(this.store.serverNow());
     // Profile zamkniętych dób z serwera (kolor profilu doby starszych dób)
     if (tpoShown(this.settings, this.series.interval.ms)) requestDayProfiles(this.store, left);
   };

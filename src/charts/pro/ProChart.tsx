@@ -680,6 +680,7 @@ export const ProChart: React.FC<{
   useEffect(() => {
     const fresh = liq.map && (liq.status === 'ready' || liq.status === 'delayed') && caps.liqMap && liq.map.coin === store.coin && !store.replay;
     ctrlRef.current?.setLiqLevels(fresh ? liqLevels(liq.map!) : []);
+    ctrlRef.current?.setLiqLive(fresh ? liq.map : null);
   }, [liq.map, liq.status, store, caps.liqMap]);
 
   // Stożek prognozy z dziennika Desku tylko na żywo: prognoza „teraz” nie pasuje do odtwarzanej chwili
@@ -883,6 +884,8 @@ export const ProChart: React.FC<{
         intervalMs: iv.ms,
         scan: {
           showLiq: liqScan(liq),
+          // Heatmapa: wiek bieżącej mapy (najnowsza kolumna); historia ma swoje kolumny z czasem
+          showLiqHeat: liqScan(liq),
           showWhales: whalesScan(whales, store.coin, whalePub.configured),
           showBlogMap: blogMapScan(blogMaps, pickMap(blogMaps.maps, store.serverNow(), settings.blogMapId)),
         },
@@ -2128,6 +2131,17 @@ function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whal
       hint: liqHint(liq),
       swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
       off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
+    },
+    {
+      key: 'showLiqHeat',
+      label: tr('Heatmapa likwidacji', 'Liquidation heatmap'),
+      hint: tr(
+        'Gdzie w czasie leżały ceny likwidacji pozycji odczytanych z Hyperliquid: kolumna co 5 min z mapy skanera (do 7 dni wstecz, historia od 29.11.2026), najnowsza z bieżącej mapy. Longi w kolorze sprzedaży, shorty w kolorze kupna, jaśniej = większy nominał. Mapa obejmuje tylko odczytane konta (pokrycie przy klastrach), a kolumny nie ma, gdy mapa rynku nie przeszła progów pokrycia i świeżości',
+        'Where liquidation prices of positions read from Hyperliquid sat over time: a column every 5 min from the scanner map (up to 7 days back, history since 29 Nov 2026), the newest from the current map. Longs in the sell colour, shorts in the buy colour, brighter = larger notional. The map covers only the accounts read (coverage shown with the clusters), and there is no column when the market map did not pass the coverage and freshness thresholds'
+      ),
+      swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
+      off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
+      aliases: 'liquidation heatmap liq heatmap',
     },
     {
       key: 'showWhales',

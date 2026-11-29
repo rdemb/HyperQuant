@@ -221,7 +221,7 @@ interface DomRow {
   label: string;
 }
 
-interface Geometry {
+export interface Geometry {
   /** x środka świecy 0 i odstęp świec (px). */
   xa: number;
   sp: number;
@@ -514,27 +514,11 @@ export class LiquidityLayer implements ISeriesPrimitive<Time> {
   }
 
   private geometry(): Geometry | null {
-    const chart = this.chart;
-    const series = this.series;
-    const bars = this.bars;
-    if (!chart || !series || bars.length === 0) return null;
-    const ts = chart.timeScale();
-    const range = ts.getVisibleLogicalRange();
-    const xa = ts.logicalToCoordinate(0 as Logical);
-    const xb = ts.logicalToCoordinate(1 as Logical);
-    if (!range || xa === null || xb === null || !(xb > xa)) return null;
-    const p0 = bars[bars.length - 1].candle.c;
-    const y0 = series.priceToCoordinate(p0);
-    const y1 = series.priceToCoordinate(p0 + 1000);
-    if (y0 === null || y1 === null) return null;
-    const b = (y1 - y0) / 1000;
-    const vf = Math.max(0, Math.floor(range.from));
-    const tFrom = vf < bars.length ? bars[vf].t : bars[bars.length - 1].t;
-    return { xa, sp: xb - xa, a: y0 - b * p0, b, tFrom, tTo: this.now + 1 };
+    return paneGeometry(this.chart, this.series, this.bars, this.now);
   }
 
   private x(t: number, g: Geometry): number {
-    return g.xa + (logicalOfTime(this.bars, t, this.ms) - 0.5) * g.sp;
+    return xOfTime(this.bars, this.ms, t, g);
   }
 
   // ───────────────────────── mapa ciepła ─────────────────────────
@@ -757,6 +741,32 @@ function sameInputs(a: readonly unknown[], b: readonly unknown[]): boolean {
   return true;
 }
 
+/**
+ * Geometria panelu świec: x świecy 0 i odstęp świec, liniowa skala ceny (y = a + b·cena) i widoczny zakres czasu
+ * [pierwsza widoczna świeca, `now` + 1). Null bez wykresu, świec albo widocznego zakresu.
+ */
+export function paneGeometry(chart: IChartApiBase<Time> | null, series: ISeriesApi<SeriesType, Time> | null, bars: readonly ProBar[], now: number): Geometry | null {
+  if (!chart || !series || bars.length === 0) return null;
+  const ts = chart.timeScale();
+  const range = ts.getVisibleLogicalRange();
+  const xa = ts.logicalToCoordinate(0 as Logical);
+  const xb = ts.logicalToCoordinate(1 as Logical);
+  if (!range || xa === null || xb === null || !(xb > xa)) return null;
+  const p0 = bars[bars.length - 1].candle.c;
+  const y0 = series.priceToCoordinate(p0);
+  const y1 = series.priceToCoordinate(p0 + 1000);
+  if (y0 === null || y1 === null) return null;
+  const b = (y1 - y0) / 1000;
+  const vf = Math.max(0, Math.floor(range.from));
+  const tFrom = vf < bars.length ? bars[vf].t : bars[bars.length - 1].t;
+  return { xa, sp: xb - xa, a: y0 - b * p0, b, tFrom, tTo: now + 1 };
+}
+
+/** x chwili `t` (px CSS panelu) na osi świec (`logicalOfTime`; środek świecy 0 w `g.xa`). */
+export function xOfTime(bars: readonly ProBar[], ms: number, t: number, g: Geometry): number {
+  return g.xa + (logicalOfTime(bars, t, ms) - 0.5) * g.sp;
+}
+
 /** Wielkości (jednostki rynku) przy percentylach `loQ` i HEAT_Q z próbki poziomów widocznych migawek. */
 export function heatNorm(frames: readonly BookFrame[], loQ: number): HeatScale {
   let total = 0;
@@ -815,7 +825,7 @@ function clearSpan(px: Uint32Array, W: number, H: number, f: BookFrame, x0: numb
   for (let y = ya; y < yb; y++) px.fill(0, y * W + x0, y * W + x1);
 }
 
-function paintFrame(px: Uint32Array, W: number, H: number, f: BookFrame, x0: number, x1: number, g: Geometry, norm: HeatScale, lut: Uint32Array, gamma: number): void {
+export function paintFrame(px: Uint32Array, W: number, H: number, f: BookFrame, x0: number, x1: number, g: Geometry, norm: HeatScale, lut: Uint32Array, gamma: number): void {
   const half = f.step / 2;
   for (let i = 0; i < f.px.length; i++) {
     const t = heatT(f.sz[i], norm, gamma);

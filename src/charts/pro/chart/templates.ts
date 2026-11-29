@@ -46,6 +46,7 @@ export const LAYERS_OFF = {
   showSessions: false,
   showIb: false,
   showLiq: false,
+  showLiqHeat: false,
   showWhales: false,
   showZones: false,
   showAuctions: false,

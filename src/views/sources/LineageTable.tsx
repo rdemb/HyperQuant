@@ -101,6 +101,23 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         ),
       },
       {
+        metric: tr('Heatmapa likwidacji w czasie (W sesji)', 'Liquidation heatmap over time (In session)'),
+        source: tr(
+          'Mapy likwidacji skanera HyperQuant (pozycje kont odczytane z Hyperliquid clearinghouseState): migawka co 5 min w gałęzi historii repo danych, najnowsza kolumna z bieżącej mapy',
+          'HyperQuant scanner liquidation maps (account positions read from Hyperliquid clearinghouseState): a snapshot every 5 min in the history branch of the data repository, the newest column from the current map'
+        ),
+        method: tr(
+          'Kolumna = migawka mapy: kubełki ceny likwidacji (~0,1% ceny) z nominałem w USD zaokrąglonym do 2 cyfr znaczących, longi i shorty osobno; kolumna trwa do następnej migawki, najwyżej 15 min; kolor względem widoku (od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach)',
+          'Column = a map snapshot: liquidation-price buckets (~0.1% of the price) with notional in USD rounded to 2 significant figures, longs and shorts separately; a column lasts until the next snapshot, at most 15 min; colour relative to the view (from the 75th to the 99.5th percentile of bucket notional in the visible columns)'
+        ),
+        kinds: ['LIVE'],
+        refresh: tr('co 5 min (historia) · co minutę (bieżąca kolumna)', 'every 5 min (history) · every minute (current column)'),
+        caveat: tr(
+          'Tylko konta odczytane przez skaner (pokrycie ok. 40–50% otwartych pozycji) i tylko mapy, które przeszły progi pokrycia i świeżości; bez mapy kolumny nie ma. Historia od 29.11.2026, okno 7 dni.',
+          'Only accounts read by the scanner (about 40–50% of open interest) and only maps that passed the coverage and freshness thresholds; with no map there is no column. History since 29 Nov 2026, a 7-day window.'
+        ),
+      },
+      {
         metric: tr(
           'Struktura i płynność (SMC+HL, W sesji): swingi HH, HL, LH, LL, BOS i CHoCH, sweepy, FVG z CE, EQH i EQL, premium i discount',
           'Structure & Liquidity (SMC+HL, In session): HH, HL, LH, LL swings, BOS and CHoCH, sweeps, FVG with CE, EQH and EQL, premium and discount'
