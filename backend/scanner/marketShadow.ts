@@ -106,7 +106,7 @@ export interface XyzProbe {
   read: number;
   /** Z nich konta z pozycją w rynkach `xyz` */
   withPositions: number;
-  /** Konta z obrotem na taśmach `xyz` (kandydaci kolejki) */
+  /** Kandydaci kolejki: konta z obrotem albo widziane na taśmach `xyz` w 7 dniach i konta ze znaną pozycją `xyz` */
   candidates: number;
   /** Największe rynki `xyz` według OI (najwyżej XYZ_PROBE_TOP) */
   markets: Record<string, XyzProbeMarket>;
@@ -204,6 +204,8 @@ interface ShadowJson {
   xpos?: [string, { t: number; p: Record<string, PosTuple> }][];
   xread?: [string, number][];
   xoi?: { at: number; byCoin: Record<string, number> } | null;
+  /** Obrót kont na taśmach `xyz`: [USD z wygaszaniem, chwila ostatniej transakcji] (pole opcjonalne od v2.8.15) */
+  xflow?: [string, [number, number]][];
 }
 
 /**
@@ -371,9 +373,11 @@ export class MarketShadow {
    * M2-0: kolejka odczytów pozycji HIP-3. Kandydaci to konta z obrotem na taśmach `xyz` w 7 dniach i konta ze znaną
    * pozycją `xyz` (nie tylko księga skanera BTC). Ważność = wiek odczytu × √(udział pozycji konta w nominale ich rynków
    * + udział konta w obrocie na taśmach `xyz`): obrót prowadzi do kont jeszcze nieodczytanych (konto nigdy nieczytane ma
-   * wiek 7 dni), pozycje — do odświeżania tych, które je mają. Obrót nie przetrwa restartu skanera, więc konta widziane na
-   * taśmach `xyz` w 7 dniach (pomiar M0, w stanie) są kandydatami z minimalną wagą: po kontach z obrotem, najpierw widziane
-   * najświeżej. Bez kont czytanych w ostatnich 2 min i po błędzie.
+   * wiek 7 dni), pozycje — do odświeżania tych, które je mają. Obrót jest w stanie skanera, więc restart nie cofa kolejki do
+   * kont widzianych najświeżej: bez niego (symulacja 29.11) odkrywanie stawało po wyczerpaniu kont z obrotem od startu, a
+   * pula z pomiaru M0 nie dostawała odczytów. Konta widziane na taśmach `xyz` w 7 dniach bez zapisanego obrotu (stan sprzed
+   * v2.8.15) są kandydatami z minimalną wagą: po kontach z obrotem, najpierw widziane najświeżej. Bez kont czytanych w
+   * ostatnich 2 min i po błędzie.
    */
   xyzDue(now: number, limit: number): string[] {
     if (limit <= 0 || this.xyzSet.size === 0) return [];
@@ -435,7 +439,8 @@ export class MarketShadow {
       const med = weightedMedian(ages);
       markets[c] = { coverage: round4(coverageShare(sz, o)), ageNtlP50Min: med === null ? null : Math.round(med * 10) / 10, positions: n };
     }
-    return { read: this.xread.size, withPositions: this.xpos.size, candidates: this.xflow.size, markets };
+    const candidates = new Set([...this.xflow.keys(), ...this.xpos.keys(), ...this.xyz.keys()]).size;
+    return { read: this.xread.size, withPositions: this.xpos.size, candidates, markets };
   }
 
   /**
@@ -541,7 +546,7 @@ export class MarketShadow {
   private readonly retryAt = new Map<string, number>();
 
   toJSON(): ShadowJson {
-    return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi, xpos: [...this.xpos], xread: [...this.xread], xoi: this.xoi };
+    return { v: 3, pos: [...this.pos], hours: [...this.hours], xyz: [...this.xyz], oi: this.oi, xpos: [...this.xpos], xread: [...this.xread], xoi: this.xoi, xflow: [...this.xflow].map(([a, f]) => [a, [Math.round(f.usd), f.at]]) };
   }
 
   /** Odczyt stanu z dysku (nieczytelne wpisy pomijane); od razu przycięty do okna. */
@@ -589,6 +594,8 @@ export class MarketShadow {
       if (Object.keys(clean).length) s.xpos.set(a, { t: entry.t, p: clean });
     }
     for (const [a, t] of pairs(x.xread)) if (typeof a === 'string' && typeof t === 'number' && Number.isFinite(t)) s.xread.set(a, t);
+    for (const [a, f] of pairs(x.xflow))
+      if (typeof a === 'string' && Array.isArray(f) && f.length === 2 && typeof f[0] === 'number' && f[0] > 0 && typeof f[1] === 'number' && Number.isFinite(f[1])) s.xflow.set(a, { usd: f[0], at: f[1] });
     const xoi = x.xoi;
     if (isRecord(xoi) && typeof xoi.at === 'number' && isRecord(xoi.byCoin)) {
       const byCoin: Record<string, number> = {};
