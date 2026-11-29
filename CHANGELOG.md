@@ -4,6 +4,11 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Podgląd zegara zadań i alarm odrzuconego tokenu (2026-11-29)
+<!-- co-nowego: ukryj -->
+- Pierwszy dzień zegara w Cloudflare: wyzwalacze i sekret były wdrożone, a o 09:00 UTC nadzór danych nie ruszył. Odpowiedź GitHub trafiała tylko do dziennika Workera, więc przyczyny nie było widać. Przekaźnik zapamiętuje teraz wynik ostatniego wywołania każdego workflow i podaje go publicznie pod `GET /v1/clock`: status i komunikat GitHub (np. „Resource not accessible by personal access token”), bez tokenu.
+- Nadzór danych i strażnik na serwerze czytają ten podgląd. Odmowa 4xx, czyli wygasły token, brak uprawnienia Actions albo brak dostępu do repozytorium, jest problemem w raporcie. Błąd sieci i 5xx GitHub mijają przy następnym wyzwalaczu, więc nie podnoszą alarmu.
+
 ### Pomiar pozycji HIP-3 dla map likwidacji złota, S&P 500 i akcji, etap M2-0 (2026-11-29)
 <!-- co-nowego: ukryj -->
 - Skaner może czytać pozycje na giełdzie HIP-3 `xyz` (złoto, S&P 500, NVDA i ok. 120 innych rynków z otwartymi pozycjami) osobną kolejką z własnym budżetem `HQ_XYZ_WEIGHT_PER_MIN`, domyślnie wyłączoną. Hyperliquid zwraca te pozycje tylko w zapytaniu z polem `dex`, więc każde konto wymaga osobnego odczytu. Kandydaci to konta z obrotem na taśmach `xyz`, a kolejność wyznacza wiek odczytu, udział konta w obrocie i udział jego pozycji w rynkach `xyz`.

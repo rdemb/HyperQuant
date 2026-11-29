@@ -1,7 +1,7 @@
 // Testy nadzoru publicznych danych skanera (świeżość, pokrycie, strażnik prywatności).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { ALT_MIN_SCANS, FILES, LIMITS, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
+import { ALT_MIN_SCANS, CLOCK_FIXES, FILES, LIMITS, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
 import { VERIFY_LATEST_URL } from '../src/utils/verifyFreshness.ts';
 
 const NOW = Date.UTC(2026, 9, 22, 12, 0, 0);
@@ -366,12 +366,24 @@ describe('ogon na żywo w przekaźniku (LIVE_URL)', () => {
     expect(assessHealth(leak, NOW).problems.join(' ')).toMatch(/PRYWATNOŚĆ: ogon na żywo/);
   });
 
+  it('zegar zadań: wyniki jako fakt; odmowa GitHub 4xx — problem z komunikatem; sieć, 5xx i brak tokenu — bez alarmu', () => {
+    const run = (workflow, status, note = null) => ({ workflow, at: NOW, status, note });
+    const ok = assessHealth(input({ clock: [run('data-health.yml', 204), run('ledger-verify.yml', null, 'brak sekretu')] }), NOW);
+    expect(ok.ok).toBe(true);
+    expect(ok.facts).toContainEqual({ label: 'Zegar zadań (Cloudflare)', value: 'data-health.yml 204, ledger-verify.yml bez tokenu' });
+    const denied = assessHealth(input({ clock: [run('data-health.yml', 403, 'Resource not accessible by personal access token')] }), NOW);
+    expect(denied.problems).toEqual([`zegar zadań: GitHub odrzucił uruchomienie data-health.yml (403: Resource not accessible by personal access token) — ${CLOCK_FIXES}`]);
+    expect(assessHealth(input({ clock: [run('data-health.yml', 0, 'Error: timeout'), run('ledger-verify.yml', 502)] }), NOW).ok).toBe(true);
+    expect(assessHealth(input({ clock: [] }), NOW).facts.map((f) => f.label)).not.toContain('Zegar zadań (Cloudflare)');
+  });
+
   it('fetchInput: ogon z przekaźnika rozpakowany z gzip; 404 → brak; bez adresu przekaźnika — bez zapytania', async () => {
     const urls = [];
     const stub = (tailStatus) =>
       vi.stubGlobal('fetch', async (url) => {
         urls.push(String(url));
         if (String(url).endsWith('/v1/tail/BTC')) return tailStatus === 200 ? new Response(gzipSync(JSON.stringify(tail(NOW)))) : new Response(null, { status: tailStatus });
+        if (String(url).endsWith('/v1/clock')) return tailStatus === 200 ? new Response(JSON.stringify([{ workflow: 'data-health.yml', at: NOW, status: 204, note: null }, null])) : new Response(null, { status: 404 });
         return new Response('{}');
       });
     try {
@@ -380,12 +392,19 @@ describe('ogon na żywo w przekaźniku (LIVE_URL)', () => {
       expect(urls).toContain('https://live.example.test/v1/tail/BTC');
       expect(inp.live).toEqual(tail(NOW));
       expect(inp.raw[LIVE_FILE]).toBe(JSON.stringify(tail(NOW)));
+      expect(urls).toContain('https://live.example.test/v1/clock');
+      expect(inp.clock).toEqual([{ workflow: 'data-health.yml', at: NOW, status: 204, note: null }]);
       stub(404);
-      expect((await fetchInput('https://example.test/main', 'https://live.example.test')).live).toEqual({ missing: true });
+      const old = await fetchInput('https://example.test/main', 'https://live.example.test');
+      expect(old.live).toEqual({ missing: true });
+      // Przekaźnik sprzed podglądu zegara (404) — bez oceny i bez błędu pobrania
+      expect(old.clock).toBeNull();
+      expect(Object.keys(old.errors)).not.toContain('/v1/clock');
       urls.length = 0;
       stub(200);
       const off = await fetchInput('https://example.test/main', '');
       expect(off.live).toBeNull();
+      expect(off.clock).toBeNull();
       expect(urls.some((u) => u.includes('/v1/tail/'))).toBe(false);
     } finally {
       vi.unstubAllGlobals();
