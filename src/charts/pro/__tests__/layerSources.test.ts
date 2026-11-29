@@ -18,8 +18,10 @@ const H4 = 4 * 3_600_000;
 
 describe('źródła warstw (LIVE, MODEL, SIM)', () => {
   it('wpis dla każdego przełącznika show* z ustawień wykresu i każdego wskaźnika front i second (zupełność)', () => {
-    // Klucze z ustawień, nie z listy w teście: nowa warstwa albo panel bez źródła nie przejdzie
-    const show = Object.keys(DEFAULT_SETTINGS).filter((k) => /^show[A-Z]/.test(k));
+    // Klucze z ustawień, nie z listy w teście: nowa warstwa albo panel bez źródła nie przejdzie. Warstwy dodane po
+    // zapisie ustawień są polem opcjonalnym (w zapisie dopiero po zmianie przez użytkownika), więc nie ma ich w domyślnych
+    const OPTIONAL = ['showLiqHeat'];
+    const show = [...Object.keys(DEFAULT_SETTINGS), ...OPTIONAL].filter((k) => /^show[A-Z]/.test(k));
     expect(show).toEqual(expect.arrayContaining(Object.keys(LAYERS_OFF)));
     expect(show).toEqual(expect.arrayContaining(['showVolume', 'showCvd', 'showStats']));
     for (const k of show) expect(LAYER_SOURCE[k], k).toMatch(/^(LIVE|MODEL|SIM)$/);
@@ -98,6 +100,13 @@ describe('plakietka warstwy w legendzie', () => {
     expect(layerBadge('showLiq', { coin: 'BTC', now: NOW, scan: { asOf: NOW - 60_000 } })).toMatchObject({ tone: 'live', text: 'LIVE' });
     expect(layerBadge('showLiq', { coin: 'BTC', now: NOW, scan: { asOf: NOW - 4 * 60_000 - 10_000 } })).toMatchObject({ tone: 'stale', text: '4 min' });
     expect(layerBadge('showWhales', { coin: 'BTC', now: NOW, scan: { why: 'powód' } })).toMatchObject({ tone: 'stale', text: '—', hint: 'powód' });
+  });
+
+  it('heatmapa likwidacji: jak klastry — wiek bieżącej mapy, rynek bez mapy „—, bez mapy”; opis skali i luki w podpowiedzi', () => {
+    expect(layerBadge('showLiqHeat', { coin: 'BTC', now: NOW, scan: { asOf: NOW - 60_000 } })).toMatchObject({ tone: 'live', text: 'LIVE' });
+    expect(layerBadge('showLiqHeat', { coin: 'BTC', now: NOW, scan: { asOf: NOW - 4 * 60_000 - 10_000 } })).toMatchObject({ tone: 'stale', text: '4 min' });
+    expect(layerBadge('showLiqHeat', { coin: 'ETH', now: NOW, scan: { asOf: NOW } })).toMatchObject({ tone: 'neutral', text: '—, bez mapy' });
+    expect(layerBadge('showLiqHeat', { coin: 'BTC', now: NOW, scan: { asOf: NOW } }).hint).toMatch(/15 min/);
   });
 
   it('rynek bez skanera i bez mapy: mapa likwidacji „—, bez mapy”, stożek „—, bez prognoz” z powodem; HIP-4 i mapy bloga „—, tylko BTC”; wieloryby skaner publikuje dla każdego rynku', () => {

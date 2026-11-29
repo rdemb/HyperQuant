@@ -69,6 +69,8 @@ export interface ChartSettings {
   showSessions: boolean;
   showIb: boolean;
   showLiq: boolean;
+  /** Heatmapa likwidacji w czasie: migawki map skanera co 5 min (7 dni) i bieżąca mapa, z pokryciem i wiekiem kolumn. */
+  showLiqHeat?: boolean;
   /** Pozycje i duże zlecenia oczekujące największych kont (plik skanera, bez adresów). */
   showWhales: boolean;
   /** Strefy nierównowagi i niedokończone aukcje z footprintu. */
@@ -280,6 +282,8 @@ export function parseSettings(raw: unknown, d: ChartSettings = DEFAULT_SETTINGS)
     ...(parseDensity(r.labelDensity) !== undefined ? { labelDensity: parseDensity(r.labelDensity) } : d.labelDensity !== undefined ? { labelDensity: d.labelDensity } : {}),
     ...(isHeatContrast(r.heatContrast) ? { heatContrast: r.heatContrast } : d.heatContrast !== undefined ? { heatContrast: d.heatContrast } : {}),
     ...(r.zonesHistory === true ? { zonesHistory: true as const } : {}),
+    // Warstwa dodana 29.11.2026: pole w zapisie dopiero po zmianie przez użytkownika
+    ...(typeof r.showLiqHeat === 'boolean' ? { showLiqHeat: r.showLiqHeat } : d.showLiqHeat !== undefined ? { showLiqHeat: d.showLiqHeat } : {}),
     ...(typeof r.stateOpen === 'boolean' ? { stateOpen: r.stateOpen } : d.stateOpen !== undefined ? { stateOpen: d.stateOpen } : {}),
   };
 }

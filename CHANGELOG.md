@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Heatmapa likwidacji w czasie na wykresie, etap 2 (2026-11-29)
+<!-- co-nowego: grupa=wykres | pl=Heatmapa likwidacji: gdzie w czasie leżały likwidacje z prawdziwych pozycji (7 dni) | en=Liquidation heatmap: where liquidations from real positions sat over time (7 days) -->
+- Nowa warstwa „Heatmapa likwidacji” w menu wskaźników (W sesji), dla BTC i rynków z mapą likwidacji: kolumna co 5 min z migawek mapy skanera z gałęzi historii (do 7 dni wstecz, od 29.11.2026), najnowsza z bieżącej mapy. Longi rysowane są w kolorze sprzedaży, shorty w kolorze kupna, a natężenie liczy jedna skala względem widoku dla obu stron. Kolumna trwa do następnej migawki, najwyżej 15 min, więc przerwa (restart skanera, mapa poniżej progów) zostaje pusta. Nic nie jest szacowane z wolumenu ani dźwigni.
+- Zamknięte doby to jeden plik dobowy, a godziny bieżącej doby to pliki godzinowe, pobierane od lewej krawędzi widoku. Plik bieżącej godziny jest odświeżany co 5 min. Wiersz w Rodowodzie danych, plakietka LIVE z wiekiem mapy, opis skali w podpowiedzi.
+- Malowanie migawki i geometria panelu są wspólne z mapą ciepła arkusza (`paintFrame`, `paneGeometry`), bez zmiany jej zachowania.
+
 ### Historia map likwidacji co 5 min, etap 1 heatmapy likwidacji w czasie (2026-11-29)
 <!-- co-nowego: ukryj -->
 - Skaner zapisuje co 5 min migawkę każdej opublikowanej mapy likwidacji (BTC i rynki z `liqMaps`) w gałęzi `history` repo danych: `liq/<RYNEK>/<RRRR-MM-DD>/<GG>.json.gz` dla godzin, `day.json.gz` dla zamkniętych dób i spis `liq/index.json`. Okno to 7 dni, a zapis idzie tym samym commitem co taśma. Wcześniej mapa istniała tylko jako bieżąca migawka, więc historii nie dało się odtworzyć wstecz.
