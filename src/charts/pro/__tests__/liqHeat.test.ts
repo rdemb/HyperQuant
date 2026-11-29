@@ -30,12 +30,12 @@ describe('LiqHeatHistory — historia map likwidacji z gałęzi historii', () =>
     vi.useRealTimers();
   });
 
-  it('kolumna: środek kubełka i nominał, bez liczności', () => {
+  it('kolumna: środek kubełka i log10 nominału (skala logarytmiczna), bez liczności', () => {
     const m = map(D + MIN);
     const c = columnOf(snapOf(m));
     expect(c.t).toBe(D + MIN);
     expect([...c.longs.px]).toEqual([m.longs[0].px + m.stepUsd / 2]);
-    expect([...c.longs.sz]).toEqual([57_000]);
+    expect([...c.longs.sz]).toEqual([Math.log10(57_000)]);
     expect(c.shorts.px.length).toBe(0);
   });
 

@@ -107,8 +107,8 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
           'HyperQuant scanner liquidation maps (account positions read from Hyperliquid clearinghouseState): a snapshot every 5 min in the history branch of the data repository, the newest column from the current map'
         ),
         method: tr(
-          'Kolumna = migawka mapy: kubełki ceny likwidacji (~0,1% ceny) z nominałem w USD zaokrąglonym do 2 cyfr znaczących, longi i shorty osobno; kolumna trwa do następnej migawki, najwyżej 15 min; kolor względem widoku (od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach)',
-          'Column = a map snapshot: liquidation-price buckets (~0.1% of the price) with notional in USD rounded to 2 significant figures, longs and shorts separately; a column lasts until the next snapshot, at most 15 min; colour relative to the view (from the 75th to the 99.5th percentile of bucket notional in the visible columns)'
+          'Kolumna = migawka mapy: kubełki ceny likwidacji (~0,1% ceny) z nominałem w USD zaokrąglonym do 2 cyfr znaczących, longi i shorty osobno; kolumna trwa do następnej migawki, najwyżej 15 min; kolor w skali logarytmicznej względem widoku (od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach)',
+          'Column = a map snapshot: liquidation-price buckets (~0.1% of the price) with notional in USD rounded to 2 significant figures, longs and shorts separately; a column lasts until the next snapshot, at most 15 min; colour on a logarithmic scale relative to the view (from the 75th to the 99.5th percentile of bucket notional in the visible columns)'
         ),
         kinds: ['LIVE'],
         refresh: tr('co 5 min (historia) · co minutę (bieżąca kolumna)', 'every 5 min (history) · every minute (current column)'),

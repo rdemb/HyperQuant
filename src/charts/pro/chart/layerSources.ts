@@ -179,8 +179,8 @@ export const LIVE_NOTE: Record<string, string> = {
     ' Clusters: the 3 largest bins of about 0.25% of the price on each side, from USD 1M.'
   ),
   showLiqHeat: tr(
-    ' Kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta. Skala względna widoku: kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach.',
-    ' Columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty. A view-relative scale: colour runs from the 75th to the 99.5th percentile of bucket notional in the visible columns.'
+    ' Kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta. Skala logarytmiczna względem widoku: kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach (np. od ok. 1 do ok. 70 mln USD na BTC).',
+    ' Columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty. A logarithmic, view-relative scale: colour runs from the 75th to the 99.5th percentile of bucket notional in the visible columns (e.g. from about USD 1M to about 70M on BTC).'
   ),
   premium: tr(
     ' Pole premium kanału activeAssetCtx od otwarcia strony (serwer nie nagrywa premii ani oracle); na rynkach HIP-3 oracle to cena instrumentu bazowego od wydawcy rynku, a poza notowaniami rynku bazowego świece desku nie mają wartości.',
