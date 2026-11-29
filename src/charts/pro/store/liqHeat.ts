@@ -15,7 +15,11 @@ import { type Fetcher, HISTORY_BASE, gzJson } from './serverHistory';
 const INDEX_TTL_MS = 5 * 60_000;
 const OPEN_TTL_MS = 5 * 60_000;
 
-/** Kolumna heatmapy: migawka mapy, strony jako migawki arkusza (`px` — środek kubełka, `sz` — nominał USD). */
+/**
+ * Kolumna heatmapy: migawka mapy, strony jako migawki arkusza (`px` — środek kubełka, `sz` — log10 nominału USD).
+ * Skala logarytmiczna, bo nominały kubełków mają długi ogon: na mapie BTC z 29.11 mediana 0,43 mln USD, 99,5. percentyl
+ * 71 mln — przy skali liniowej (jak mapa ciepła arkusza) widać było 2,9% kubełków, przy logarytmicznej 18,4%.
+ */
 export interface LiqColumn {
   t: number;
   share: number;
@@ -36,7 +40,7 @@ function side(bs: readonly [number, number][], t: number, step: number): BookFra
   const sz = new Float64Array(bs.length);
   for (let i = 0; i < bs.length; i++) {
     px[i] = bs[i][0] + step / 2;
-    sz[i] = bs[i][1];
+    sz[i] = Math.log10(bs[i][1]);
   }
   return { t, step, px, sz, n: NO_COUNTS, nBids: 0 };
 }

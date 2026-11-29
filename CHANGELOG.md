@@ -4,6 +4,11 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Heatmapa likwidacji: skala logarytmiczna (2026-11-29)
+<!-- co-nowego: grupa=wykres | pl=Heatmapa likwidacji w skali logarytmicznej: widać także mniejsze skupiska | en=Liquidation heatmap on a log scale: smaller clusters show too -->
+- Pierwszy zrzut na produkcji (BTC 15m, 29.11 16:50 UTC) pokazał jedną komórkę: klaster longów za 104 mln USD. Nominały kubełków mają długi ogon (mediana 0,43 mln USD, 99,5. percentyl 71 mln), więc skala liniowa przejęta z mapy ciepła arkusza gasiła resztę. Przy domyślnym kontraście widać było 2,9% kubełków.
+- Kolor liczony jest teraz z log10 nominału, przy tych samych progach percentyli i tym samym kontraście. Na tych samych danych widać 18,4% kubełków z gradacją od ok. 1 do ok. 70 mln USD. Opis warstwy i wiersz w Rodowodzie danych mówią o skali logarytmicznej.
+
 ### Heatmapa likwidacji w czasie na wykresie, etap 2 (2026-11-29)
 <!-- co-nowego: grupa=wykres | pl=Heatmapa likwidacji: gdzie w czasie leżały likwidacje z prawdziwych pozycji (7 dni) | en=Liquidation heatmap: where liquidations from real positions sat over time (7 days) -->
 - Nowa warstwa „Heatmapa likwidacji” w menu wskaźników (W sesji), dla BTC i rynków z mapą likwidacji: kolumna co 5 min z migawek mapy skanera z gałęzi historii (do 7 dni wstecz, od 29.11.2026), najnowsza z bieżącej mapy. Longi rysowane są w kolorze sprzedaży, shorty w kolorze kupna, a natężenie liczy jedna skala względem widoku dla obu stron. Kolumna trwa do następnej migawki, najwyżej 15 min, więc przerwa (restart skanera, mapa poniżej progów) zostaje pusta. Nic nie jest szacowane z wolumenu ani dźwigni.
