@@ -1,7 +1,7 @@
 // Testy nadzoru publicznych danych skanera (świeżość, pokrycie, strażnik prywatności).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { ALT_MIN_SCANS, CLOCK_FIXES, FILES, LIMITS, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
+import { ALT_MIN_SCANS, CLOCK_FIXES, FILES, LIMITS, LIQ_HISTORY_FILE, LIVE_FILE, LIVE_MAX_AGE_S, MARKETS_MAX_AGE_MIN, OPTIONAL, VERIFY_FILE, assessHealth, fetchInput, findLeaks, ntlLag, renderReport } from './check-data-health.mjs';
 import { VERIFY_LATEST_URL } from '../src/utils/verifyFreshness.ts';
 
 const NOW = Date.UTC(2026, 9, 22, 12, 0, 0);
@@ -241,6 +241,19 @@ describe('laboratorium folkloru (plik opcjonalny, przeliczane co godzinę)', () 
     const stale = assessHealth(input({ lab: { v: 1, asOf: NOW - 200 * MIN } }), NOW);
     expect(stale.ok).toBe(false);
     expect(stale.problems.join(' ')).toMatch(/laboratorium folkloru: ostatnia aktualizacja/);
+  });
+});
+
+describe('historia map likwidacji (gałąź history, plik opcjonalny)', () => {
+  it('brak spisu nie jest alarmem; świeży — fakt; ostatni zapis starszy niż 20 min — problem (luka heatmapy)', () => {
+    expect(assessHealth(input({ errors: { [LIQ_HISTORY_FILE]: 'HTTP 404' } }), NOW).ok).toBe(true);
+    const fresh = assessHealth(input({ liqHistory: { v: 1, asOf: NOW - 6 * MIN, markets: {} } }), NOW);
+    expect(fresh.ok).toBe(true);
+    expect(fresh.facts.map((f) => f.label)).toContain('Wiek historii map likwidacji');
+    const stale = assessHealth(input({ liqHistory: { v: 1, asOf: NOW - 35 * MIN, markets: {} } }), NOW);
+    expect(stale.ok).toBe(false);
+    expect(stale.problems.join(' ')).toMatch(/historia map likwidacji: ostatni zapis 35 min temu/);
+    expect(assessHealth(input({ errors: { [LIQ_HISTORY_FILE]: 'HTTP 500' } }), NOW).ok).toBe(false);
   });
 });
 

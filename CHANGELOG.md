@@ -4,6 +4,10 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Nadzór historii map likwidacji (2026-11-30)
+<!-- co-nowego: ukryj -->
+- Nadzór danych (co 30 min) i strażnik na serwerze czytają spis `liq/index.json` z gałęzi `history`. Gdy ostatni zapis jest starszy niż 20 min, podnoszą alarm, bo heatmapa likwidacji miałaby wtedy lukę (stoi rejestr historii albo push gałęzi). Brak spisu (skaner bez historii) nie jest alarmem.
+
 ### Likwidacje w jednej warstwie: klastry i heatmapa (2026-11-30)
 <!-- co-nowego: grupa=wykres | pl=Likwidacje w jednej warstwie: klastry i historia w czasie | en=Liquidations in one layer: clusters and history over time -->
 - „Klastry likwidacji” i „Heatmapa likwidacji” to teraz jedna warstwa „Likwidacje”. Obie pokazywały tę samą mapę skanera: klastry jej bieżący stan, heatmapa jej historię. Warstwa rysuje etykiety 3 największych klastrów z każdej strony i heatmapę w czasie pod świecami. W układzie zajmuje jedno miejsce z limitu 5 warstw na wykresie ceny zamiast dwóch.

@@ -13,13 +13,17 @@ import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { verifyProblem } from './verify-status.mjs';
 import { VERIFY_BRANCH, VERIFY_LATEST_URL } from '../src/utils/verifyFreshness.ts';
+import { historyBaseOf } from '../src/utils/tapeHistory.ts';
 
 export const DATA_BASE = 'https://raw.githubusercontent.com/rdemb/hyperquant-data/main';
 export const FILES = ['status.json', 'liq-map/BTC.json', 'liq-tape/BTC.json', 'cohorts/BTC.json', 'ledger/BTC/summary.json', 'liquidity/BTC.json', 'lab/BTC.json', 'whales.json', 'markets.json', 'README.md'];
 /** Pliki, których brak nie jest alarmem (nowsze niż część wdrożeń skanera) — gdy są, przechodzą strażnika prywatności */
 /** Wynik niezależnej weryfikacji dziennika (GitHub Actions w repo HyperQuant) — adres `VERIFY_LATEST_URL` */
 export const VERIFY_FILE = `verify/latest.json (gałąź ${VERIFY_BRANCH} repo HyperQuant)`;
-export const OPTIONAL = new Set(['liq-tape/BTC.json', 'cohorts/BTC.json', 'ledger/BTC/summary.json', 'liquidity/BTC.json', 'lab/BTC.json', 'whales.json', 'markets.json', VERIFY_FILE]);
+/** Spis historii map likwidacji (gałąź history repo danych): migawki co 5 min, spis przepisywany przy każdej */
+export const LIQ_HISTORY_FILE = 'liq/index.json (gałąź history)';
+export const LIQ_HISTORY_MAX_AGE_MIN = 20;
+export const OPTIONAL = new Set(['liq-tape/BTC.json', 'cohorts/BTC.json', 'ledger/BTC/summary.json', 'liquidity/BTC.json', 'lab/BTC.json', 'whales.json', 'markets.json', VERIFY_FILE, LIQ_HISTORY_FILE]);
 /** Profil płynności arkusza (publikowany co 10 min) */
 export const LIQUIDITY_MAX_AGE_MIN = 30;
 /** Laboratorium folkloru (przeliczane co godzinę) */
@@ -165,6 +169,16 @@ export function assessHealth(input, nowMs, limits = LIMITS, ntlLagOn) {
     }
   }
 
+  if (input.liqHistory && typeof input.liqHistory === 'object') {
+    const a = ageOf(LIQ_HISTORY_FILE, input.liqHistory, nowMs);
+    if (!a.ok) problems.push(a.problem);
+    else {
+      facts.push({ label: 'Wiek historii map likwidacji', value: fmtMin(a.ageMin) });
+      if (a.ageMin > LIQ_HISTORY_MAX_AGE_MIN)
+        problems.push(`historia map likwidacji: ostatni zapis ${fmtMin(a.ageMin)} temu (próg ${LIQ_HISTORY_MAX_AGE_MIN} min) — heatmapa likwidacji ma lukę (rejestr historii albo push gałęzi history)`);
+    }
+  }
+
   if (input.markets && typeof input.markets === 'object') {
     const a = ageOf('rejestr rynków (markets.json)', input.markets, nowMs);
     if (!a.ok) problems.push(a.problem);
@@ -307,12 +321,12 @@ export async function fetchInput(base = DATA_BASE, live = process.env.LIVE_URL ?
           fetchClock(live).then((v) => (clock = v)),
         ]
       : []),
-    ...[...FILES.map((f) => [f, `${base}/${f}`]), [VERIFY_FILE, VERIFY_LATEST_URL]].map(async ([file, url]) => {
+    ...[...FILES.map((f) => [f, `${base}/${f}`]), [VERIFY_FILE, VERIFY_LATEST_URL], [LIQ_HISTORY_FILE, `${historyBaseOf(base)}/liq/index.json`]].map(async ([file, url]) => {
       try {
         const text = await fetchText(url);
         // Wynik weryfikacji to nie publikacja skanera — poza strażnikiem prywatności (linie raportu weryfikatora)
         if (file !== VERIFY_FILE) raw[file] = text;
-        if (file.endsWith('.json') || file === VERIFY_FILE) json[file] = JSON.parse(text);
+        if (file.endsWith('.json') || file === VERIFY_FILE || file === LIQ_HISTORY_FILE) json[file] = JSON.parse(text);
       } catch (e) {
         errors[file] = e instanceof Error ? e.message : String(e);
       }
@@ -326,6 +340,7 @@ export async function fetchInput(base = DATA_BASE, live = process.env.LIVE_URL ?
     lab: json['lab/BTC.json'] ?? null,
     whales: json['whales.json'] ?? null,
     markets: json['markets.json'] ?? null,
+    liqHistory: json[LIQ_HISTORY_FILE] ?? null,
     verify: json[VERIFY_FILE] ?? null,
     live: liveTail,
     clock,
