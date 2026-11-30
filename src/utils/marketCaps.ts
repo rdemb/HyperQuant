@@ -102,21 +102,25 @@ export const NO_LIQMAP_NOTE = tr('bez mapy', 'no map');
 export const NO_LIQMAP_BADGE = tr('—, bez mapy', '—, no map');
 
 /**
- * Powód braku mapy likwidacji na rynku `coin`: rynki HIP-3 (pozycji się nie odczytuje) albo rynek giełdy głównej, który dziś
- * nie spełnia progów publikacji (`LIQ_MAP_PUBLISH`); z listą rynków, które mapę mają.
+ * Powód braku mapy likwidacji na rynku `coin`: rynek HIP-3 spoza giełdy `xyz` (pozycji się nie odczytuje) albo rynek giełdy
+ * głównej lub `xyz`, który dziś nie spełnia progów publikacji (`LIQ_MAP_PUBLISH`); z listą rynków, które mapę mają.
  */
 export function noLiqMapWhy(coin: string, markets: readonly ChartMarket[], liqMaps: ReadonlySet<string> = new Set()): string {
   const withMap = [...new Set([...markets.filter((m) => m.scanner === 'full').map((m) => m.coin), ...liqMaps])];
   const list = withMap.length > 0 ? withMap.join(', ') : '—';
-  if (coin.includes(':'))
+  const xyz = coin.startsWith('xyz:');
+  if (coin.includes(':') && !xyz)
     return tr(
-      `Mapa likwidacji z pozycji on-chain jest dla rynków giełdy głównej Hyperliquid: pozycji na rynkach HIP-3, takich jak ${coin}, skaner nie odczytuje (dziś mapy mają: ${list}).`,
-      `The on-chain liquidation map covers Hyperliquid's main exchange: the scanner does not read positions on HIP-3 markets such as ${coin} (maps today: ${list}).`
+      `Mapa likwidacji z pozycji on-chain obejmuje giełdę główną Hyperliquid i rynki HIP-3 giełdy xyz: pozycji na ${coin} skaner nie odczytuje (dziś mapy mają: ${list}).`,
+      `The on-chain liquidation map covers Hyperliquid's main exchange and the xyz HIP-3 markets: the scanner does not read positions on ${coin} (maps today: ${list}).`
     );
   const pct = Math.round(LIQ_MAP_PUBLISH.minShare * 100);
+  const scope = xyz
+    ? tr(' Na giełdzie xyz skaner odczytuje pozycje największych rynków według otwartych pozycji.', ' On the xyz exchange the scanner reads positions of the largest markets by open interest.')
+    : '';
   return tr(
-    `Mapa likwidacji ${coin} pojawia się, gdy skaner widzi co najmniej ${pct}% otwartych pozycji rynku z odczytów nie starszych niż ${LIQ_MAP_PUBLISH.maxAgeMin} min (mediana) i co najmniej ${LIQ_MAP_PUBLISH.minPositions} pozycji. Dziś mapy mają: ${list}.`,
-    `The ${coin} liquidation map appears when the scanner sees at least ${pct}% of the market's open interest, from readings no older than ${LIQ_MAP_PUBLISH.maxAgeMin} min (median), and at least ${LIQ_MAP_PUBLISH.minPositions} positions. Maps today: ${list}.`
+    `Mapa likwidacji ${coin} pojawia się, gdy skaner widzi co najmniej ${pct}% otwartych pozycji rynku z odczytów nie starszych niż ${LIQ_MAP_PUBLISH.maxAgeMin} min (mediana) i co najmniej ${LIQ_MAP_PUBLISH.minPositions} pozycji.${scope} Dziś mapy mają: ${list}.`,
+    `The ${coin} liquidation map appears when the scanner sees at least ${pct}% of the market's open interest, from readings no older than ${LIQ_MAP_PUBLISH.maxAgeMin} min (median), and at least ${LIQ_MAP_PUBLISH.minPositions} positions.${scope} Maps today: ${list}.`
   );
 }
 

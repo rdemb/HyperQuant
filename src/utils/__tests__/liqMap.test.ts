@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LIQ_MIN_N, ScannedPosition, bucketFloor, buildLiqMap, isLiqMap, niceStep } from '../liqMap';
+import { LIQ_MIN_N, ScannedPosition, bucketFloor, buildLiqMap, isLiqMap, liqMapPath, niceStep } from '../liqMap';
+import { historyMarketDir } from '../tapeHistory';
 
 const T = 1_800_000_000_000;
 const pos = (szi: number, liqPx: number | null, ageMin = 1): ScannedPosition => ({ szi, entryPx: 83000, liqPx, scannedAt: T - ageMin * 60_000 });
@@ -93,6 +94,17 @@ describe('buildLiqMap — mapa z pozycji on-chain', () => {
     expect(m.ageMin).toEqual({ p50: 0, p90: 0, ntlP50: 0 });
     expect(m.v).toBe(1);
     expect(m.method).toBe('hl-clearinghouse-v1');
+  });
+});
+
+describe('liqMapPath — plik mapy rynku w repo danych', () => {
+  it('rynek główny bez zmian, HIP-3 bez dwukropka (jak katalog historii); symbol spoza wzorca — null', () => {
+    expect(liqMapPath('BTC')).toBe('liq-map/BTC.json');
+    expect(liqMapPath('kPEPE')).toBe('liq-map/kPEPE.json');
+    expect(liqMapPath('xyz:GOLD')).toBe('liq-map/xyz-GOLD.json');
+    expect(`liq-map/${historyMarketDir('xyz:GOLD')}.json`).toBe(liqMapPath('xyz:GOLD'));
+    expect(historyMarketDir('xyz:NVDA')).toBe('xyz-NVDA');
+    for (const bad of ['../x', 'xyz:../x', 'XYZ:GOLD', 'xyz:', ':GOLD', 'a/b', '']) expect(liqMapPath(bad)).toBeNull();
   });
 });
 

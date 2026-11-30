@@ -19,14 +19,14 @@ import { stampDigest } from './ots.ts';
 import { marketSnapshot } from './marketQuotes.ts';
 import { LiquidityRecorder, chooseAgg, type BookAgg, type MinuteRow } from './liquidity.ts';
 import { WeightLimiter } from './rateLimiter.ts';
-import { MARKET_KEY, Scanner } from './scanner.ts';
+import { Scanner } from './scanner.ts';
 import { fetchLeaderboardAccounts } from './seed.ts';
 import { publishToGit } from './gitPublish.ts';
 import { HISTORY_README, MarketRecorder, historyIndex, pruneHistory } from './history.ts';
 import { prepareHistoryRepo, publishHistory, startWhenReady } from './historyGit.ts';
 import { LiqHistoryRecorder, consolidateLiqDays, liqHistoryIndex, pruneLiqHistory } from './liqHistory.ts';
 import { LIQ_INDEX_PATH } from '../../src/utils/liqHistory.ts';
-import type { LiqMap } from '../../src/utils/liqMap.ts';
+import { type LiqMap, liqMapPath } from '../../src/utils/liqMap.ts';
 import { tailPusher } from './liveTail.ts';
 import { WHALE_MARKETS, WhaleWatcher } from './whales.ts';
 import { MAX_DEX_QUERIES, MarketRegistryRunner } from './marketRegistryRunner.ts';
@@ -428,7 +428,8 @@ const DATA_README = [
   'Repozytorium zawiera zawsze jeden commit z bieżącym stanem.',
   '',
   '- `liq-map/BTC.json` — mapa likwidacji BTC z pozycji on-chain Hyperliquid: kubełki cen likwidacji, pokrycie open interest, wiek odczytów.',
-  '- `liq-map/<RYNEK>.json` — mapy likwidacji innych rynków giełdy głównej z tych samych odczytów (cena odniesienia z ostatniej transakcji, `method` z sufiksem `+last-trade`), tylko przy pokryciu OI ≥ 30%, medianie wieku odczytów ≤ 30 min i ≥ 50 pozycjach; bieżąca lista w `status.json` (`liqMaps`), powód braku mapy rynku głównego i jej liczby w `liqMapWhy`. Rynek spoza listy: plik może być stary — sprawdzaj `asOf`.',
+  '- `liq-map/<RYNEK>.json` — mapy likwidacji innych rynków giełdy głównej z tych samych odczytów (cena odniesienia z ostatniej transakcji, `method` z sufiksem `+last-trade`), tylko przy pokryciu OI ≥ 30%, medianie wieku odczytów ≤ 30 min i ≥ 50 pozycjach; bieżąca lista w `status.json` (`liqMaps`), powód braku mapy i jej liczby w `liqMapWhy`. Rynek spoza listy: plik może być stary — sprawdzaj `asOf`.',
+  '- `liq-map/xyz-<RYNEK>.json` — mapy likwidacji największych rynków HIP-3 giełdy `xyz` (np. `xyz-GOLD.json` dla `xyz:GOLD`) z odczytów `clearinghouseState` z `dex: xyz`, przy tych samych progach (`method` `hl-clearinghouse-dex-v1+last-trade`); w `liqMaps` i `liqMapWhy` pod symbolem z dwukropkiem.',
   '- `entry-map/BTC.json` — mapa uwięzionych pozycji BTC z tych samych odczytów: rozkład cen wejścia (~0,25% ceny, longi i shorty, ważony wartością wejścia), udział „pod wodą” przy cenie mark, kwartyle odległości do likwidacji, pokrycie open interest; opis pozycji, bez kierunku.',
   '- `liq-tape/BTC.json` — likwidacje śledzonych pozycji z 24 h, potwierdzone fillami z polem `liquidation`: czas, strona, rozmiar, cena, błąd mapy.',
   '- `cohorts/BTC.json` — przepływ kohort (market makerzy, statystycznie poinformowani, wieloryby, reszta): kubełki 15 min z 24 h, markouty poza próbą; k-anonimowość (komórki z < 5 uczestnikami lub z dominującym uczestnikiem ukryte); wolumen taśmy i ukryte komórki razem w oknach 1 h i 24 h.',
@@ -458,9 +459,10 @@ function listedMapFiles(statusText: string): [string, string][] {
   try {
     const listed = (JSON.parse(statusText) as { liqMaps?: unknown }).liqMaps;
     for (const c of Array.isArray(listed) ? listed : []) {
-      if (typeof c !== 'string' || !MARKET_KEY.test(c) || c === cfg.coin) continue;
+      const path = typeof c === 'string' && c !== cfg.coin ? liqMapPath(c) : null;
+      if (!path) continue;
       try {
-        out.push([`liq-map/${c}.json`, readFileSync(join(cfg.outDir, `liq-map/${c}.json`), 'utf8')]);
+        out.push([path, readFileSync(join(cfg.outDir, path), 'utf8')]);
       } catch {
         // brak pliku — pomijam
       }

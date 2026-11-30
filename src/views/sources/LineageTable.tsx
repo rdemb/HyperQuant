@@ -745,8 +745,8 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
           'map every 2 min (data repository + GitHub cache up to 5 min); read target: accounts holding the top half of notional at least every 3 min, an account that traded usually within minutes, other positions more often when the liquidation price is near the price — actual age (notional-weighted median) in the panel'
         ),
         caveat: tr(
-          'Portfele nieaktywne od startu skanera nie są na mapie; cena likwidacji pozycji cross zmienia się z całym kontem.',
-          'Wallets inactive since the scanner started are not on the map; the liquidation price of a cross position changes with the whole account.'
+          'Portfele nieaktywne od startu skanera nie są na mapie; cena likwidacji pozycji cross zmienia się z całym kontem. Rynki HIP-3 giełdy xyz (np. złoto): osobna kolejka odczytów (clearinghouseState z polem dex) kont z obrotem na taśmach xyz w 7 dniach, mapa tylko dla największych rynków xyz i po tych samych progach pokrycia i świeżości.',
+          'Wallets inactive since the scanner started are not on the map; the liquidation price of a cross position changes with the whole account. HIP-3 markets of the xyz exchange (e.g. gold): a separate read queue (clearinghouseState with the dex field) of accounts that traded on the xyz tapes in the last 7 days, a map only for the largest xyz markets and under the same coverage and freshness bar.'
         ),
       },
       {

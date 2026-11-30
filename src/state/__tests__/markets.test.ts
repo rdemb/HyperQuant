@@ -76,9 +76,14 @@ describe('rynki z mapą likwidacji (lista `liqMaps` skanera, M1)', () => {
       setLiqMapCoins(['SOL', 'ETH']);
       expect(calls).toBe(1);
       expect(noLiqMapWhyOf('HYPE')).toContain('BTC, ETH, SOL');
+      // Rynek HIP-3 z mapą (M2-1) — ta sama zdolność pod symbolem z dwukropkiem
+      setLiqMapCoins(['SOL', 'ETH', 'xyz:GOLD']);
+      expect([capsOf('xyz:GOLD').liqMap, capsOf('xyz:NVDA').liqMap]).toEqual([true, false]);
+      expect(calls).toBe(2);
+      setLiqMapCoins(['SOL', 'ETH']);
       setLiqMapCoins([]);
       expect(capsOf('ETH').liqMap).toBe(false);
-      expect(calls).toBe(2);
+      expect(calls).toBe(4);
     } finally {
       off();
       resetMarketsForTest();

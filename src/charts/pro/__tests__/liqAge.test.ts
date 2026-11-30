@@ -31,6 +31,9 @@ describe('clusterAge — od kiedy skupisko stoi w tym miejscu', () => {
     const on = (t: number) => col(t, [[59_350, 80e6]]);
     expect(clusterAge(level, BIN, [on(at(0)), on(at(1))])).toEqual({ minutes: 5, atLeast: true });
     expect(clusterAge(level, BIN, [on(at(0)), on(at(0) + 40 * MIN), on(at(0) + 45 * MIN)])).toEqual({ minutes: 5, atLeast: true });
+    // Sama najnowsza kolumna (rynek, którego historia dopiero się zaczyna, albo przerwa tuż przed nią) — bez wieku zamiast „≥ 0 min”
+    expect(clusterAge(level, BIN, [on(at(0))])).toBeNull();
+    expect(clusterAge(level, BIN, [on(at(0)), on(at(0) + 40 * MIN)])).toBeNull();
   });
 
   it('bez kolumn albo bez skupiska w najnowszej kolumnie — null; strona ma znaczenie', () => {

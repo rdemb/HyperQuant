@@ -51,6 +51,8 @@ export const M1_MAX_AGE_MIN = LIQ_MAP_PUBLISH.maxAgeMin;
 export const M1_MIN_POSITIONS = LIQ_MAP_PUBLISH.minPositions;
 /** Metoda mapy M1: te same odczyty `clearinghouseState` co mapa BTC, cena odniesienia z ostatniej transakcji taśmy */
 export const M1_METHOD = 'hl-clearinghouse-v1+last-trade';
+/** Metoda mapy HIP-3 (etap M2-1): odczyty `clearinghouseState` z `dex: xyz` (kolejka pomiaru M2-0), cena z taśmy */
+export const XYZ_METHOD = 'hl-clearinghouse-dex-v1+last-trade';
 
 export interface ShadowTrade {
   coin: string;
@@ -419,13 +421,9 @@ export class MarketShadow {
   xyzProbe(now: number): XyzProbe | null {
     if (this.xread.size === 0) return null;
     const oi = this.xoi && now - this.xoi.at <= OI_MAX_AGE_MS ? this.xoi.byCoin : {};
-    const usd = (c: string, v: number) => v * (this.lastPx.get(c)?.px ?? 1);
-    const top = Object.entries(oi)
-      .filter(([c, v]) => this.xyzSet.has(c) && v > 0)
-      .sort((a, b) => usd(b[0], b[1]) - usd(a[0], a[1]))
-      .slice(0, XYZ_PROBE_TOP);
     const markets: Record<string, XyzProbeMarket> = {};
-    for (const [c, o] of top) {
+    for (const c of this.xyzTop(oi)) {
+      const o = oi[c];
       let sz = 0;
       let n = 0;
       const ages: [number, number][] = [];
@@ -471,6 +469,14 @@ export class MarketShadow {
     const out: [string, LiqMap][] = [];
     const diag: Record<string, M1Diag> = {};
     const none = { share: null, ageMin: null, positions: 0 };
+    /** Diagnoza mapy i publikacja po progach (wspólne dla rynków głównych i HIP-3) */
+    const judge = (c: string, m: LiqMap) => {
+      const d = { share: round4(m.coverage.share), ageMin: Math.round(m.ageMin.ntlP50 * 10) / 10, positions: m.coverage.positions };
+      const why =
+        m.coverage.positions < M1_MIN_POSITIONS ? 'positions' : m.coverage.share < M1_MIN_SHARE ? 'coverage' : m.ageMin.ntlP50 > M1_MAX_AGE_MIN ? 'age' : null;
+      diag[c] = { why, ...d };
+      if (publishableMap(m)) out.push([c, m]);
+    };
     for (const c of this.coins) {
       if (c === o.exclude || !this.mainSet.has(c)) continue;
       const last = this.lastPx.get(c);
@@ -487,14 +493,47 @@ export class MarketShadow {
         diag[c] = { why: 'positions', ...none };
         continue;
       }
-      const d = { share: round4(m.coverage.share), ageMin: Math.round(m.ageMin.ntlP50 * 10) / 10, positions: m.coverage.positions };
-      const why =
-        m.coverage.positions < M1_MIN_POSITIONS ? 'positions' : m.coverage.share < M1_MIN_SHARE ? 'coverage' : m.ageMin.ntlP50 > M1_MAX_AGE_MIN ? 'age' : null;
-      diag[c] = { why, ...d };
-      if (publishableMap(m)) out.push([c, m]);
+      judge(c, m);
+    }
+    // Etap M2-1: największe rynki HIP-3 giełdy `xyz` (jak pomiar M2-0), tylko gdy kolejka pomiaru czyta konta
+    if (this.xread.size > 0) {
+      const xoi = this.xoi && now - this.xoi.at <= OI_MAX_AGE_MS ? this.xoi.byCoin : {};
+      for (const c of this.xyzTop(xoi)) {
+        const last = this.lastPx.get(c);
+        if (!last || now - last.t > PRICE_MAX_AGE_MS) {
+          diag[c] = { why: 'price', ...none };
+          continue;
+        }
+        const m = this.xyzMap(c, now, last, xoi[c]);
+        if (!m) diag[c] = { why: 'positions', ...none };
+        else judge(c, m);
+      }
     }
     this.lastMapDiag = diag;
     return out;
+  }
+
+  /** Największe rynki `xyz` z rejestru wg OI w USD (OI × ostatnia cena), jak pomiar `xyzProbe`. */
+  private xyzTop(oi: Record<string, number>): string[] {
+    const usd = (c: string) => (oi[c] ?? 0) * (this.lastPx.get(c)?.px ?? 1);
+    return Object.keys(oi)
+      .filter((c) => this.xyzSet.has(c) && oi[c] > 0)
+      .sort((a, b) => usd(b) - usd(a))
+      .slice(0, XYZ_PROBE_TOP);
+  }
+
+  /**
+   * Mapa likwidacji rynku HIP-3 (etap M2-1) z pozycji odczytanych z `dex: xyz` (kolejka M2-0) — ta sama budowa co mapy M1
+   * (`buildLiqMap`), cena odniesienia z ostatniej transakcji, OI z rejestru. Bez pozycji → null.
+   */
+  private xyzMap(coin: string, now: number, last: { px: number; t: number }, oi: number): LiqMap | null {
+    const positions: ScannedPosition[] = [];
+    for (const rec of this.xpos.values()) {
+      const q = rec.p[coin];
+      if (q && q[1] > 0) positions.push({ szi: q[0], entryPx: q[1], liqPx: q[2], scannedAt: rec.t });
+    }
+    if (positions.length === 0) return null;
+    return { ...buildLiqMap(positions, { coin, markPx: last.px, oiBtc: oi, asOf: now, addresses: this.xread.size, ctxAt: last.t }), method: XYZ_METHOD };
   }
 
   /** Diagnoza map M1 z ostatniego wywołania `maps` (rynek → powód i liczby mapy). */

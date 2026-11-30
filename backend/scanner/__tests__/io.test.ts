@@ -203,13 +203,16 @@ describe('Scanner — cykl skanu i publikacji', () => {
     expect(status.xyz).toEqual({ accounts: 2, inBook: 1, unseenShare: 0.5, share: 1 });
   });
 
-  it('mapy innych rynków (M1): pliki liq-map/<rynek>.json i lista w status.liqMaps; bez rynku skanera i nazw spoza liter i cyfr', async () => {
+  it('mapy innych rynków (M1, HIP-3 M2-1): pliki liq-map/<rynek>.json (xyz:GOLD → xyz-GOLD.json) i lista w status.liqMaps; bez rynku skanera i symboli spoza wzorca', async () => {
     const eth = buildLiqMap([{ szi: 2, entryPx: 3000, liqPx: 2700, scannedAt: 100_000 }], { coin: 'ETH', markPx: 3000, oiBtc: 10, asOf: 120_000, addresses: 2 });
+    const gold = buildLiqMap([{ szi: 2, entryPx: 4000, liqPx: 3600, scannedAt: 100_000 }], { coin: 'xyz:GOLD', markPx: 4000, oiBtc: 10, asOf: 120_000, addresses: 2 });
     const { scanner, out } = setup(false, () => 120_000, false, {
       extraMaps: () => [
         ['ETH', eth],
         ['BTC', eth],
         ['../x', eth],
+        ['xyz:GOLD', gold],
+        ['xyz:../x', gold],
       ],
       extraMapsWhy: () => ({ ETH: { why: null }, SOL: { why: 'coverage', share: 0.2 } }),
     });
@@ -217,8 +220,10 @@ describe('Scanner — cykl skanu i publikacji', () => {
     expect(await scanner.publish()).toBe(true);
     expect(JSON.parse(readFileSync(join(out, 'liq-map/ETH.json'), 'utf8'))).toEqual(eth);
     expect(JSON.parse(readFileSync(join(out, 'liq-map/BTC.json'), 'utf8')).coin).toBe('BTC'); // mapa skanera nienadpisana
+    expect(JSON.parse(readFileSync(join(out, 'liq-map/xyz-GOLD.json'), 'utf8'))).toEqual(gold);
     expect(readdirSync(out)).not.toContain('x.json');
-    expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMaps).toEqual(['ETH']);
+    expect(readdirSync(join(out, 'liq-map')).sort()).toEqual(['BTC.json', 'ETH.json', 'xyz-GOLD.json']);
+    expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMaps).toEqual(['ETH', 'xyz:GOLD']);
     expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).liqMapWhy).toEqual({ ETH: { why: null }, SOL: { why: 'coverage', share: 0.2 } });
   });
 
