@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { AddressBook } from '../addressBook.ts';
 import { loadConfig } from '../config.ts';
 import { HlRest } from '../hl.ts';
-import { MarketShadow, XYZ_DEX } from '../marketShadow.ts';
+import { buildLiqMap } from '../../../src/utils/liqMap.ts';
+import { MarketShadow, OI_MAX_AGE_MS, XYZ_DEX, XYZ_METHOD } from '../marketShadow.ts';
+import { parseCoinPosition } from '../positions.ts';
 import { WeightLimiter } from '../rateLimiter.ts';
 import { Scanner } from '../scanner.ts';
 
@@ -151,5 +153,59 @@ describe('M2-0: pomiar pozycji HIP-3 giełdy xyz', () => {
     scanner.setCtx({ markPx: 90_000, oiBtc: 10, dayNtlVlm: 1e9 });
     expect(await scanner.publish()).toBe(true);
     expect(JSON.parse(readFileSync(join(out, 'status.json'), 'utf8')).xyzScansLastMin).toBe(1);
+  });
+});
+
+describe('M2-1: mapy likwidacji rynków HIP-3 giełdy xyz', () => {
+  const none = { share: null, ageMin: null, positions: 0 };
+  /** `n` kont odczytanych kolejką xyz z pozycją w `coin` (naprzemiennie long 2 i short 3 wokół 3600), co sekundę starsze */
+  function scanXyz(s: MarketShadow, coin: string, n: number, ageMs = 0) {
+    const states = Array.from({ length: n }, (_, i) => ({ assetPositions: [lp(coin, i % 2 ? 2 : -3, 3600, i % 2 ? 3200 - i : 4000 + i)] }));
+    states.forEach((st, i) => s.onXyzScan(`${coin}-${i}`, st, T0 - ageMs - i * 1000));
+    return states;
+  }
+  // Konta z kolejki xyz zwykle są spoza księgi skanera BTC: mapa HIP-3 nie filtruje po księdze
+  const opts = { inBook: () => false, addresses: 1000, exclude: 'BTC' };
+
+  it('ta sama mapa co droga BTC z odczytów dex xyz (bez filtra księgi); progi M1; diagnoza pod symbolem z dwukropkiem', () => {
+    const s = shadow();
+    s.setXyzOi({ 'xyz:GOLD': 100, 'xyz:SP500': 1000, 'xyz:NVDA': 100, 'xyz:MU': 100 }, T0);
+    const gold = scanXyz(s, 'xyz:GOLD', 60); // pokrycie (30 × 2 + 30 × 3) / (2 × 100) = 75%
+    scanXyz(s, 'xyz:SP500', 60); // 150 / 2000 = 7,5%
+    scanXyz(s, 'xyz:NVDA', 60, 40 * MIN); // odczyty sprzed 40 min
+    s.onTrade(trade('xyz:GOLD', ['x', 'y'], 3605, 1, T0 - 9000), () => true);
+    s.onTrade(trade('xyz:GOLD', ['x', 'y'], 3610, 1, T0 - 2000), () => true);
+    for (const c of ['xyz:SP500', 'xyz:NVDA', 'xyz:MU']) s.onTrade(trade(c, ['x', 'y'], 3600, 1, T0 - MIN), () => true);
+    const ref = buildLiqMap(gold.map((st, i) => parseCoinPosition(st, 'xyz:GOLD', T0 - i * 1000)).filter((p) => p !== null), {
+      coin: 'xyz:GOLD',
+      markPx: 3610,
+      oiBtc: 100,
+      asOf: T0,
+      addresses: 180, // konta odczytane kolejką xyz
+      ctxAt: T0 - 2000,
+    });
+    expect(s.maps(T0, opts)).toEqual([['xyz:GOLD', { ...ref, method: XYZ_METHOD }]]);
+    // xyz:MU spoza rejestru rynków nie dostaje ani mapy, ani diagnozy
+    expect(s.lastMapDiag).toEqual({
+      ETH: { why: 'price', ...none },
+      'xyz:GOLD': { why: null, share: 0.75, ageMin: expect.any(Number), positions: 60 },
+      'xyz:SP500': { why: 'coverage', share: 0.075, ageMin: expect.any(Number), positions: 60 },
+      'xyz:NVDA': { why: 'age', share: 0.75, ageMin: expect.any(Number), positions: 60 },
+    });
+  });
+
+  it('bez odczytów kolejki xyz — bez rynków HIP-3; bez transakcji w 5 min — price; za mało pozycji — positions; OI starszy niż 3 h — bez rynków', () => {
+    const s = shadow();
+    s.setXyzOi({ 'xyz:GOLD': 100 }, T0);
+    expect(s.maps(T0, opts)).toEqual([]);
+    expect(Object.keys(s.lastMapDiag)).toEqual(['ETH']);
+    scanXyz(s, 'xyz:GOLD', 49);
+    expect(s.maps(T0, opts)).toEqual([]);
+    expect(s.lastMapDiag['xyz:GOLD']).toEqual({ why: 'price', ...none });
+    s.onTrade(trade('xyz:GOLD', ['x', 'y'], 3610, 1, T0 - 2000), () => true);
+    expect(s.maps(T0, opts)).toEqual([]);
+    expect(s.lastMapDiag['xyz:GOLD']).toMatchObject({ why: 'positions', positions: 49 });
+    expect(s.maps(T0 + OI_MAX_AGE_MS + 1, opts)).toEqual([]);
+    expect(s.lastMapDiag).not.toHaveProperty('xyz:GOLD');
   });
 });

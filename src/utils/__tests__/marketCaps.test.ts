@@ -32,7 +32,7 @@ describe('marketCaps — zdolności rynku', () => {
     expect(marketCaps('BTC', DEFAULT_MARKETS, new Set(), new Set()).liqMap).toBe(true);
   });
 
-  it('powód braku mapy: progi publikacji z liczbami (rynek główny) albo HIP-3 bez odczytu pozycji; lista rynków z mapą', () => {
+  it('powód braku mapy: progi publikacji z liczbami (rynek główny i xyz) albo HIP-3 spoza xyz bez odczytu pozycji; lista rynków z mapą', () => {
     expect(NO_LIQMAP_NOTE).toBe('bez mapy');
     const main = noLiqMapWhy('SOL', DEFAULT_MARKETS, new Set(['ETH']));
     expect(main).toContain('SOL');
@@ -40,9 +40,15 @@ describe('marketCaps — zdolności rynku', () => {
     expect(main).toContain('30 min');
     expect(main).toContain('50 pozycji');
     expect(main).toContain('BTC, ETH');
-    const hip3 = noLiqMapWhy('xyz:NVDA', DEFAULT_MARKETS);
-    expect(hip3).toContain('HIP-3');
-    expect(hip3).toContain('dziś mapy mają: BTC');
+    const xyz = noLiqMapWhy('xyz:NVDA', DEFAULT_MARKETS, new Set(['xyz:GOLD']));
+    expect(xyz).toContain('xyz:NVDA');
+    expect(xyz).toContain('30%');
+    expect(xyz).toContain('największych rynków');
+    expect(xyz).toContain('BTC, xyz:GOLD');
+    const other = noLiqMapWhy('flx:TSLA', DEFAULT_MARKETS);
+    expect(other).toContain('HIP-3');
+    expect(other).toContain('nie odczytuje');
+    expect(other).toContain('dziś mapy mają: BTC');
   });
 
   it('powód „—” przy rynku bez skanera wymienia rynki z pełnym skanerem', () => {

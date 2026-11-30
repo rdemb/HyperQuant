@@ -245,7 +245,8 @@ export function assessHealth(input, nowMs, limits = LIMITS, ntlLagOn) {
     if (typeof s.altScansLastMin === 'number') {
       facts.push({ label: 'Kolejka rynków głównych (odczyty/min)', value: String(s.altScansLastMin) });
       const why = s.liqMapWhy && typeof s.liqMapWhy === 'object' ? s.liqMapWhy : {};
-      const aged = Object.entries(why).filter(([, w]) => w && w.why === 'age').map(([c]) => c);
+      // Rynki HIP-3 (`xyz:…`) mają osobną kolejkę odczytów (`xyzScansLastMin`) — nie świadczą o kolejce rynków głównych
+      const aged = Object.entries(why).filter(([c, w]) => !c.includes(':') && w && w.why === 'age').map(([c]) => c);
       if (s.altScansLastMin < ALT_MIN_SCANS && aged.length > 0)
         problems.push(`kolejka rynków głównych: ${s.altScansLastMin} odczytów/min (próg ${ALT_MIN_SCANS}), mapy ${aged.join(', ')} wypadają przez wiek odczytów — sprawdź HQ_ALT_WEIGHT_PER_MIN (linia startowa skanera) i błędy API`);
     }

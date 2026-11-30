@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { type MarketCaps, marketCaps, noLiqMapWhy, noScannerWhy, usdScale } from '../utils/marketCaps';
 import { type ChartMarket, DEFAULT_MARKETS, isMarketRegistry, marketsOrDefault, withAppMarkets } from '../utils/marketRegistry';
 import { type UniverseMarket, chartMarketsOf, parsePerpDexs, universeOf, withUniverse } from '../utils/hlUniverse';
+import { liqMapPath } from '../utils/liqMap';
 import { usePublished } from './usePublished';
 
 /**
@@ -154,7 +155,7 @@ const isLiqMapsStatus = (x: unknown): x is { asOf: number; liqMaps?: unknown } =
 export function useLiqMapCoins(): void {
   const pub = usePublished('status.json', isLiqMapsStatus);
   const listed = pub.value?.liqMaps;
-  const coins = Array.isArray(listed) ? listed.filter((c): c is string => typeof c === 'string' && /^[A-Za-z0-9]{1,16}$/.test(c)) : null;
+  const coins = Array.isArray(listed) ? listed.filter((c): c is string => typeof c === 'string' && liqMapPath(c) !== null) : null;
   const key = coins?.join(',');
   useEffect(() => {
     if (coins) setLiqMapCoins(coins);

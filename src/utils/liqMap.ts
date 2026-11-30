@@ -180,6 +180,15 @@ const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const isBuckets = (v: unknown): v is LiqBucket[] =>
   Array.isArray(v) && v.every((b) => b && fin((b as LiqBucket).px) && fin((b as LiqBucket).ntlUsd) && fin((b as LiqBucket).n));
 
+/**
+ * Plik mapy rynku w repo danych: `liq-map/BTC.json`, dla rynku HIP-3 `liq-map/xyz-GOLD.json` (giełda i nazwa bez dwukropka,
+ * jak katalogi historii). null — symbol spoza wzorca (nie trafia do ścieżki).
+ */
+export function liqMapPath(coin: string): string | null {
+  const m = /^(?:([a-z0-9]{1,8}):)?([A-Za-z0-9]{1,16})$/.exec(coin);
+  return m ? `liq-map/${m[1] ? `${m[1]}-` : ''}${m[2]}.json` : null;
+}
+
 /** Walidacja mapy pobranej z sieci — zły kształt = brak danych, nigdy częściowo użyta mapa. */
 export function isLiqMap(x: unknown): x is LiqMap {
   if (!x || typeof x !== 'object') return false;

@@ -149,6 +149,9 @@ export function historyMarketDir(coin: string): string {
   if (/^[A-Z0-9]{2,10}$/.test(coin)) return coin;
   const market = isHip3DeskMarket(coin) ? deskMarketOf(coin) : null;
   if (market) return market.historyDir;
+  // Pozostałe rynki HIP-3 (np. historia map likwidacji xyz:NVDA): giełda i nazwa bez dwukropka, jak historyDir z konfiguracji
+  const hip3 = /^([a-z0-9]{1,8}):([A-Za-z0-9]{1,16})$/.exec(coin);
+  if (hip3) return `${hip3[1]}-${hip3[2]}`;
   throw new Error('Nieobsługiwany symbol katalogu historii');
 }
 

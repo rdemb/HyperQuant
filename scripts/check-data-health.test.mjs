@@ -68,6 +68,9 @@ describe('assessHealth', () => {
     // 28.11: budżet 40 wag/min → 20 odczytów, mapy wypadły przez wiek
     const bad = assessHealth(input({ status: status({ altScansLastMin: 20, liqMaps: ['SOL'], liqMapWhy: aged }) }), NOW);
     expect(bad.problems).toEqual(['kolejka rynków głównych: 20 odczytów/min (próg 30), mapy ETH, HYPE wypadają przez wiek odczytów — sprawdź HQ_ALT_WEIGHT_PER_MIN (linia startowa skanera) i błędy API']);
+    // Rynki HIP-3 (M2-1) mają własną kolejkę: ich wiek nie świadczy o kolejce rynków głównych
+    const xyzAged = { ...fresh, 'xyz:NVDA': { why: 'age', share: 0.31, ageMin: 40 } };
+    expect(assessHealth(input({ status: status({ altScansLastMin: 20, liqMaps: ['ETH', 'HYPE'], liqMapWhy: xyzAged }) }), NOW).ok).toBe(true);
   });
 
   it('opóźnione odczyty pozycji (mediana ważona > 30 min) → problem', () => {

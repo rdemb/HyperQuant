@@ -38,7 +38,8 @@ function bandUsd(side: AgeColumn['longs'], lo: number, hi: number): number {
  * Wiek skupiska `level` (pasmo: przedział klastra ± jeden przedział, czyli ok. ±0,25% ceny wokół niego) z kolumn rosnąco
  * po czasie. Od najnowszej kolumny wstecz: kolumna z ≥ AGE_HOLD nominału przedłuża odcinek, do AGE_MISS kolumn z rzędu bez
  * niego to migotanie, więcej — koniec. Przerwa w zapisie dłuższa niż LIQ_SNAP_MAX_MS kończy odcinek z `atLeast`, a początek
- * historii — z `atLeast` tylko, gdy skupisko jest w pierwszej kolumnie. null — bez kolumn albo skupiska nie ma w najnowszej kolumnie.
+ * historii — z `atLeast` tylko, gdy skupisko jest w pierwszej kolumnie. null — bez kolumn, skupiska nie ma w najnowszej kolumnie
+ * albo odcinek to sama najnowsza kolumna z `atLeast` („≥ 0 min” nic nie mówi: rynek, którego historia dopiero się zaczyna).
  */
 export function clusterAge(level: LiqLevel, bin: number, cols: readonly AgeColumn[]): LiqAge | null {
   if (cols.length === 0) return null;
@@ -50,15 +51,16 @@ export function clusterAge(level: LiqLevel, bin: number, cols: readonly AgeColum
   if (!has(cols[last])) return null;
   let first = last;
   let miss = 0;
+  const run = (atLeast: boolean): LiqAge | null => (atLeast && first === last ? null : { minutes: (cols[last].t - cols[first].t) / 60_000, atLeast });
   for (let i = last - 1; i >= 0; i--) {
-    if (cols[i + 1].t - cols[i].t > LIQ_SNAP_MAX_MS) return { minutes: (cols[last].t - cols[first].t) / 60_000, atLeast: true };
+    if (cols[i + 1].t - cols[i].t > LIQ_SNAP_MAX_MS) return run(true);
     if (has(cols[i])) {
       first = i;
       miss = 0;
-    } else if (++miss > AGE_MISS) return { minutes: (cols[last].t - cols[first].t) / 60_000, atLeast: false };
+    } else if (++miss > AGE_MISS) return run(false);
   }
   // Początek pobranej historii: „co najmniej” tylko, gdy skupisko jest już w pierwszej kolumnie
-  return { minutes: (cols[last].t - cols[first].t) / 60_000, atLeast: first === 0 };
+  return run(first === 0);
 }
 
 /** Wiek na etykiecie: „15 min”, „9 h”, „≥ 6 h”. */
