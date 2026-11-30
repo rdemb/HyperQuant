@@ -13,7 +13,6 @@ import { gunzipSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
 import { verifyProblem } from './verify-status.mjs';
 import { VERIFY_BRANCH, VERIFY_LATEST_URL } from '../src/utils/verifyFreshness.ts';
-import { historyBaseOf } from '../src/utils/tapeHistory.ts';
 
 export const DATA_BASE = 'https://raw.githubusercontent.com/rdemb/hyperquant-data/main';
 export const FILES = ['status.json', 'liq-map/BTC.json', 'liq-tape/BTC.json', 'cohorts/BTC.json', 'ledger/BTC/summary.json', 'liquidity/BTC.json', 'lab/BTC.json', 'whales.json', 'markets.json', 'README.md'];
@@ -22,6 +21,11 @@ export const FILES = ['status.json', 'liq-map/BTC.json', 'liq-tape/BTC.json', 'c
 export const VERIFY_FILE = `verify/latest.json (gałąź ${VERIFY_BRANCH} repo HyperQuant)`;
 /** Spis historii map likwidacji (gałąź history repo danych): migawki co 5 min, spis przepisywany przy każdej */
 export const LIQ_HISTORY_FILE = 'liq/index.json (gałąź history)';
+/**
+ * Adres gałęzi history z adresu danych (jak `historyBaseOf` w src/utils/tapeHistory.ts — bez importu, bo ten moduł ciągnie
+ * konfigurację rynków, a kopia strażnika na serwerze ma tylko swoje pliki).
+ */
+const historyBaseOf = (base) => base.replace(/\/main$/, '/history');
 export const LIQ_HISTORY_MAX_AGE_MIN = 20;
 export const OPTIONAL = new Set(['liq-tape/BTC.json', 'cohorts/BTC.json', 'ledger/BTC/summary.json', 'liquidity/BTC.json', 'lab/BTC.json', 'whales.json', 'markets.json', VERIFY_FILE, LIQ_HISTORY_FILE]);
 /** Profil płynności arkusza (publikowany co 10 min) */

@@ -130,8 +130,8 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         kinds: ['LIVE'],
         refresh: tr('co 5 min (historia) · co minutę (bieżąca kolumna)', 'every 5 min (history) · every minute (current column)'),
         caveat: tr(
-          'Tylko konta odczytane przez skaner (pokrycie ok. 40–50% otwartych pozycji) i tylko mapy, które przeszły progi pokrycia i świeżości; bez mapy kolumny nie ma. Historia od 29.11.2026, okno 7 dni.',
-          'Only accounts read by the scanner (about 40–50% of open interest) and only maps that passed the coverage and freshness thresholds; with no map there is no column. History since 29 Nov 2026, a 7-day window.'
+          'Tylko konta odczytane przez skaner (pokrycie ok. 40–50% otwartych pozycji) i tylko mapy, które przeszły progi pokrycia i świeżości; bez mapy kolumny nie ma. Historia od 29.11.2026, okno 7 dni. Wiek skupiska przy etykiecie klastra: od kiedy pasmo ±0,25% mieściło bez przerwy połowę jego nominału; pomiar 29–30.11: mediana ETH 7,5 h, BTC 4,2 h, HYPE 55 min, ZEC 35 min, NEAR 5 min. Z 311 zniknięć skupisk ≥ 10 mln USD cena dotknęła 1 — reszta przesunęła się albo zniknęła wcześniej.',
+          'Only accounts read by the scanner (about 40–50% of open interest) and only maps that passed the coverage and freshness thresholds; with no map there is no column. History since 29 Nov 2026, a 7-day window. Cluster age next to a cluster label: how long the ±0.25% band held half of its notional without a break; measured 29–30 Nov: median ETH 7.5 h, BTC 4.2 h, HYPE 55 min, ZEC 35 min, NEAR 5 min. Of 311 disappearances of clusters ≥ USD 10M the price touched 1 — the rest moved or vanished first.'
         ),
       },
       {

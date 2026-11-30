@@ -290,14 +290,19 @@ export interface LiqLevel {
   px: number;
   ntlUsd: number;
   side: 'long' | 'short';
+  /** Wiek skupiska z historii mapy (`clusterAge`); brak — bez historii */
+  age?: { minutes: number; atLeast: boolean };
 }
+
+/** Szerokość przedziału klastrów (~0,25% ceny, „okrągły” krok). */
+export const liqLevelBin = (markPx: number): number => niceStep(markPx * 0.0025);
 
 /**
  * Najsilniejsze klastry likwidacji po każdej stronie ceny: kubełki skanera łączone w przedziały ~0,25% ceny,
  * `top` największych z nominałem ≥ minUsd.
  */
 export function liqLevels(map: LiqMap, top = 3, minUsd = 1e6): LiqLevel[] {
-  const bin = niceStep(map.markPx * 0.0025);
+  const bin = liqLevelBin(map.markPx);
   const pick = (buckets: LiqMap['longs'], side: LiqLevel['side']): LiqLevel[] => {
     const byBin = new Map<number, number>();
     for (const b of buckets) {

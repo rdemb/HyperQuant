@@ -4,6 +4,11 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Likwidacje: wiek skupiska przy etykiecie (2026-11-30)
+<!-- co-nowego: grupa=wykres | pl=Wiek skupiska likwidacji: stałe paliwo czy skupisko, które zaraz się przesunie | en=Liquidation cluster age: steady fuel or a cluster about to move -->
+- Etykieta klastra w warstwie Likwidacje podaje wiek skupiska, np. „Likw. L 25 mln · ≥ 14 h” albo „· 15 min”. Wiek to czas, od którego pasmo ±0,25% wokół klastra mieściło bez przerwy co najmniej połowę jego obecnego nominału. Migotanie do 10 min (2 migawki) nie przerywa odcinka. „≥” oznacza, że skupisko stoi od początku pobranej historii albo od przerwy w zapisie. Wiek liczony jest z historii, którą pobiera heatmapa, więc przy wyłączonej historii go nie ma.
+- Pomiar przed zmianą (29–30.11, ok. 14 h historii, 7 rynków). Z 311 zniknięć skupisk ≥ 10 mln USD cena dotknęła tylko 1, reszta przesunęła się albo zniknęła wcześniej. Prawie połowa zniknięć BTC wracała w to samo miejsce w ciągu 15 min. Przykład: 104 mln USD longów przy 59 350 przeskoczyły na 58 600, a potem na 56 700, zanim cena doszła, bo cena likwidacji konta cross zmienia się z wyceną konta, a właściciel dokłada depozyt albo zamyka część pozycji. Mediana wieku 3 największych skupisk z każdej strony: ETH 7,5 h, BTC 4,2 h, SOL 2,4 h, HYPE 55 min, ZEC 35 min, NEAR 5 min. Znaczniki „zlikwidowane / przesunięte / usunięte” byłyby więc w dużej części szumem, a wiek jest odporny na przyczynę.
+
 ### Nadzór historii map likwidacji (2026-11-30)
 <!-- co-nowego: ukryj -->
 - Nadzór danych (co 30 min) i strażnik na serwerze czytają spis `liq/index.json` z gałęzi `history`. Gdy ostatni zapis jest starszy niż 20 min, podnoszą alarm, bo heatmapa likwidacji miałaby wtedy lukę (stoi rejestr historii albo push gałęzi). Brak spisu (skaner bez historii) nie jest alarmem.
