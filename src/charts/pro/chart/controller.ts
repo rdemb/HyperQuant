@@ -26,7 +26,8 @@ import { deltaPoint, flowLegend, hlDelta } from './flowPoints';
 import { BarStat, VENUE_GROUPS, barStat } from '../core/stats';
 import { PREMIUM_MAX_AGE_MS } from '../core/premium';
 import { rowAt } from '../core/footprintBar';
-import type { LiqLevel } from '../core/indicators';
+import { type LiqLevel, liqLevelBin } from '../core/indicators';
+import { clusterAge } from '../core/liqAge';
 import type { ResetMode } from '../core/sessions';
 import type { CandleSeries, ProBar, ProStore } from '../store/proStore';
 import { requestDayProfiles } from '../store/dayProfiles';
@@ -374,6 +375,10 @@ export class ProChartController {
   private readonly liquidity: LiquidityLayer;
   /** Heatmapa likwidacji w czasie (historia map skanera) pod mapą ciepła arkusza */
   private readonly liqHeat = new LiqHeatLayer();
+  /** Klastry z mapy (bez wieku), szerokość ich przedziału i klucz ostatniego przeliczenia wieku */
+  private liqLevelsIn: LiqLevel[] = [];
+  private liqBin = 0;
+  private liqAgeKey = '';
   /** Lewa krawędź widoku (czas) dla historii map likwidacji i chwila ostatniego dociągnięcia plików */
   private liqHeatFrom = Number.POSITIVE_INFINITY;
   private liqHeatAt = Number.NEGATIVE_INFINITY;
@@ -1109,13 +1114,29 @@ export class ProChartController {
 
   /** Najsilniejsze klastry likwidacji ze skanera (pusta lista = brak aktualnej mapy). */
   setLiqLevels(levels: LiqLevel[]): void {
-    this.overlay.setLiq(levels);
+    this.liqLevelsIn = levels;
+    this.liqAgeKey = '';
+    this.applyLiqAges();
   }
 
   /** Bieżąca mapa rynku jako najnowsza kolumna heatmapy likwidacji (null — mapa nieaktualna, inny rynek albo powtórka). */
   setLiqLive(m: LiqMap | null): void {
     liqHeatOf(this.store)?.setLive(m);
+    this.liqBin = m ? liqLevelBin(m.markPx) : 0;
     if (liqHeatOn(this.settings)) this.schedule();
+  }
+
+  /**
+   * Klastry z wiekiem z historii mapy (`clusterAge`), gdy warstwa ma historię; przeliczane po nowych kolumnach albo
+   * nowych klastrach, nie co klatkę.
+   */
+  private applyLiqAges(): void {
+    const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
+    const key = `${h?.version ?? -1}|${this.liqBin}`;
+    if (key === this.liqAgeKey) return;
+    this.liqAgeKey = key;
+    const cols = h && this.liqBin > 0 ? h.columns() : [];
+    this.overlay.setLiq(cols.length > 0 ? this.liqLevelsIn.map((l) => ({ ...l, age: clusterAge(l, this.liqBin, cols) ?? undefined })) : this.liqLevelsIn);
   }
 
   /**
@@ -1126,6 +1147,7 @@ export class ProChartController {
     this.pullLiqHeat(now);
     const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
     this.liqHeat.setData(bars, ms, now, h ? h.columns() : [], h?.version ?? -1);
+    this.applyLiqAges();
   }
 
   private pullLiqHeat(now: number): void {

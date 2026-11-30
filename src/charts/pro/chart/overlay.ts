@@ -12,6 +12,7 @@ import type {
   Time,
 } from 'lightweight-charts';
 import { fmtCompact } from '../../../ui/format';
+import { fmtLiqAge } from '../core/liqAge';
 import { spreadTags } from '../../orderflow/renderer';
 import type { Box } from './labelPlacement';
 import { selectDays, selectSessions } from './levelsSelect';
@@ -766,7 +767,9 @@ export class IndicatorOverlay implements ISeriesPrimitive<Time> {
         if (!(y >= 0 && y <= H)) continue;
         const long = l.side === 'long';
         s.hlines.push({ x0: 0, x1: W, y, color: long ? K.liqLongLine : K.liqShortLine, dash: DASH.liq });
-        s.tags.push({ y, text: `${tr('Likw.', 'Liq.')} ${long ? 'L' : 'S'} ${fmtCompact(l.ntlUsd, '$')}`, color: long ? K.liqLong : K.liqShort });
+        // Wiek skupiska z historii (warstwa Likwidacje z historią): stałe paliwo czy skupisko, które zaraz się przesunie
+        const age = l.age ? ` · ${fmtLiqAge(l.age)}` : '';
+        s.tags.push({ y, text: `${tr('Likw.', 'Liq.')} ${long ? 'L' : 'S'} ${fmtCompact(l.ntlUsd, '$')}${age}`, color: long ? K.liqLong : K.liqShort });
       }
     }
 
