@@ -884,8 +884,6 @@ export const ProChart: React.FC<{
         intervalMs: iv.ms,
         scan: {
           showLiq: liqScan(liq),
-          // Heatmapa: wiek bieżącej mapy (najnowsza kolumna); historia ma swoje kolumny z czasem
-          showLiqHeat: liqScan(liq),
           showWhales: whalesScan(whales, store.coin, whalePub.configured),
           showBlogMap: blogMapScan(blogMaps, pickMap(blogMaps.maps, store.serverNow(), settings.blogMapId)),
         },
@@ -1856,6 +1854,13 @@ const SettingsMenu: React.FC<{
     </Group>
     <Group title={tr('Nad wykresem', 'Above the chart')}>
       <Check label={tr('Stan rynku (zdanie z faktów)', 'Market state (a sentence of facts)')} checked={s.showState} onChange={(v) => onChange({ showState: v })} />
+      {s.showLiq && (
+        <Check
+          label={tr('Likwidacje: historia w czasie (heatmapa)', 'Liquidations: history over time (heatmap)')}
+          checked={s.liqHistory !== false}
+          onChange={(v) => onChange({ liqHistory: v ? undefined : false })}
+        />
+      )}
       {(s.showZones || s.showAuctions) && (
         <Check
           label={tr('Strefy i aukcje: Historia (wszystkie obrysami)', 'Zones and auctions: History (all as outlines)')}
@@ -2137,21 +2142,14 @@ function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whal
     },
     {
       key: 'showLiq',
-      label: tr('Klastry likwidacji', 'Liquidation clusters'),
-      hint: liqHint(liq),
+      label: tr('Likwidacje', 'Liquidations'),
+      hint: `${liqHint(liq)} · ${tr(
+        'Ceny likwidacji pozycji odczytanych z Hyperliquid (mapa skanera, nie szacunek): etykiety 3 największych klastrów z każdej strony, a pod świecami historia w czasie — kolumna co 5 min (do 7 dni, od 29.11.2026), longi w kolorze sprzedaży, shorty w kolorze kupna, jaśniej = większy nominał; bez mapy rynku kolumny nie ma. Historię wyłączysz w ustawieniach wykresu',
+        'Liquidation prices of positions read from Hyperliquid (the scanner map, not an estimate): labels on the 3 largest clusters on each side, and under the candles the history over time — a column every 5 min (up to 7 days, since 29 Nov 2026), longs in the sell colour, shorts in the buy colour, brighter = larger notional; no column without a market map. Turn the history off in chart settings'
+      )}`,
       swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
       off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
-    },
-    {
-      key: 'showLiqHeat',
-      label: tr('Heatmapa likwidacji', 'Liquidation heatmap'),
-      hint: tr(
-        'Gdzie w czasie leżały ceny likwidacji pozycji odczytanych z Hyperliquid: kolumna co 5 min z mapy skanera (do 7 dni wstecz, historia od 29.11.2026), najnowsza z bieżącej mapy. Longi w kolorze sprzedaży, shorty w kolorze kupna, jaśniej = większy nominał. Mapa obejmuje tylko odczytane konta (pokrycie przy klastrach), a kolumny nie ma, gdy mapa rynku nie przeszła progów pokrycia i świeżości',
-        'Where liquidation prices of positions read from Hyperliquid sat over time: a column every 5 min from the scanner map (up to 7 days back, history since 29 Nov 2026), the newest from the current map. Longs in the sell colour, shorts in the buy colour, brighter = larger notional. The map covers only the accounts read (coverage shown with the clusters), and there is no column when the market map did not pass the coverage and freshness thresholds'
-      ),
-      swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
-      off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
-      aliases: 'liquidation heatmap liq heatmap',
+      aliases: 'liquidation heatmap liquidation clusters klastry likwidacji heatmapa likwidacji',
     },
     {
       key: 'showWhales',

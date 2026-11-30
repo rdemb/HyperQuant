@@ -4,6 +4,12 @@ Wszystkie istotne zmiany w projekcie. Format: [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Likwidacje w jednej warstwie: klastry i heatmapa (2026-11-30)
+<!-- co-nowego: grupa=wykres | pl=Likwidacje w jednej warstwie: klastry i historia w czasie | en=Liquidations in one layer: clusters and history over time -->
+- „Klastry likwidacji” i „Heatmapa likwidacji” to teraz jedna warstwa „Likwidacje”. Obie pokazywały tę samą mapę skanera: klastry jej bieżący stan, heatmapa jej historię. Warstwa rysuje etykiety 3 największych klastrów z każdej strony i heatmapę w czasie pod świecami. W układzie zajmuje jedno miejsce z limitu 5 warstw na wykresie ceny zamiast dwóch.
+- Historię (heatmapę) wyłącza opcja „Likwidacje: historia w czasie” w ustawieniach wykresu, domyślnie włączona. W zapisie ustawień pojawia się tylko jej wyłączenie. Kto miał włączoną dawną warstwę heatmapy, ma włączone Likwidacje.
+- „Duże zlecenia w arkuszu” zostają osobną warstwą. Linia likwidacji to mechaniczny wyzwalacz, a duże zlecenie w arkuszu to deklaracja, którą można zdjąć: zmierzone ok. 9 na 10 znika bez transakcji. W jednej warstwie wyglądałyby na równie pewne.
+
 ### Uczciwość płynności: duże zlecenia zjedzone czy zdjęte (2026-11-29)
 <!-- co-nowego: grupa=wykres | pl=Duże zlecenia w arkuszu: zjedzone czy zdjęte, z taśmy | en=Large orders in the book: eaten or pulled, from the tape -->
 - Warstwa „Duże zlecenia w arkuszu” pokazuje teraz, jak skończyło się każde zlecenie. Kropka na końcu linii oznacza zjedzone: agresorzy przehandlowali przez poziom co najmniej połowę jego wartości w oknie zniknięcia. Linia przerywana oznacza zdjęte bez transakcji, a × zdjęte do 0,1% od najlepszej ceny. Częściowo zjedzone (10–50%) i okno bez pełnej taśmy są niejednoznaczne. Opis warstwy podaje liczby dla widoku.

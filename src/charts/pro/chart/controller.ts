@@ -131,6 +131,8 @@ const FLOW_FORMAT: PriceFormat = { type: 'custom', minMove: 0.0001, formatter: f
 
 const VOLUME_FORMAT: PriceFormat = { type: 'custom', minMove: 0.0001, formatter: (v: number) => fmtVol(v) };
 
+/** Historia warstwy Likwidacje (heatmapa w czasie): przy włączonej warstwie, chyba że wyłączona w ustawieniach. */
+const liqHeatOn = (s: ChartSettings) => s.showLiq && s.liqHistory !== false;
 const liqToggles = (s: ChartSettings) => ({ showHeatmap: s.showHeatmap, showBubbles: s.showBubbles, showClashes: s.showClashes, showLots: s.showLots });
 
 
@@ -694,9 +696,9 @@ export class ProChartController {
     if (prev.showBubbles !== s.showBubbles || prev.showClashes !== s.showClashes) this.onRange(this.chart.timeScale().getVisibleLogicalRange());
     this.liquidity.setLabelLimit(densityLimit(s.labelDensity, this.phone));
     this.liquidity.setContrast(s.heatContrast);
-    this.liqHeat.setOn(s.showLiqHeat === true);
+    this.liqHeat.setOn(liqHeatOn(s));
     this.liqHeat.setContrast(s.heatContrast);
-    if (s.showLiqHeat && !prev.showLiqHeat) {
+    if (liqHeatOn(s) && !liqHeatOn(prev)) {
       this.liqHeatAt = Number.NEGATIVE_INFINITY;
       this.onRange(this.chart.timeScale().getVisibleLogicalRange());
     }
@@ -1113,7 +1115,7 @@ export class ProChartController {
   /** Bieżąca mapa rynku jako najnowsza kolumna heatmapy likwidacji (null — mapa nieaktualna, inny rynek albo powtórka). */
   setLiqLive(m: LiqMap | null): void {
     liqHeatOf(this.store)?.setLive(m);
-    if (this.settings.showLiqHeat) this.schedule();
+    if (liqHeatOn(this.settings)) this.schedule();
   }
 
   /**
@@ -1122,12 +1124,12 @@ export class ProChartController {
    */
   private syncLiqHeat(bars: readonly ProBar[], ms: number, now: number): void {
     this.pullLiqHeat(now);
-    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
     this.liqHeat.setData(bars, ms, now, h ? h.columns() : [], h?.version ?? -1);
   }
 
   private pullLiqHeat(now: number): void {
-    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
     if (!h || !Number.isFinite(this.liqHeatFrom) || now - this.liqHeatAt < 30_000) return;
     this.liqHeatAt = now;
     void h.ensure(this.liqHeatFrom);

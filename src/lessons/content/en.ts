@@ -644,7 +644,7 @@ export const en: LessonsContent = {
         read: ['A liquidation cascade is forced selling (or buying), not the decision of someone who knows more.', 'A large cluster close to price is fuel: reaching it can accelerate the move.'],
         traps: ['A cluster is an estimate from public positions, not a certainty; positions change.', 'The end of a cascade is hard to time in real time.'],
         combine: ["With the day's levels: stops and liquidations often sit just beyond PDH and PDL.", 'With open interest: a cascade is a sharp drop in OI.'],
-        where: 'Indicators → Liquidation clusters; Pre-session → liquidation map and tape',
+        where: 'Indicators → Liquidations (clusters and history over time); Pre-session → liquidation map and tape',
         station: 'fuel', // klastry likwidacji
         figure: { slice: '2026-10-24-cascade', layers: { liq: true, levels: true, vwap: true }, at: '2026-10-24T17:30Z', caption: 'Saturday 24 Oct: a break of PDL 80,500 and two waves of long liquidations, about $45M in total.' },
       },

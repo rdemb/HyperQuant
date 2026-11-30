@@ -47,7 +47,6 @@ const SOURCES = {
   showSessions: 'LIVE',
   showIb: 'LIVE',
   showLiq: 'LIVE',
-  showLiqHeat: 'LIVE',
   showWhales: 'LIVE',
   showZones: 'LIVE',
   showAuctions: 'LIVE',
@@ -175,12 +174,8 @@ export const LIVE_NOTE: Record<string, string> = {
     ' A view-relative scale: colours run from the 60th to the 99.5th percentile of level sizes in the visible snapshots, so the same level can change colour when you scroll.'
   ),
   showLiq: tr(
-    ' Klastry: 3 największe przedziały około 0,25% ceny z każdej strony, od 1 mln USD.',
-    ' Clusters: the 3 largest bins of about 0.25% of the price on each side, from USD 1M.'
-  ),
-  showLiqHeat: tr(
-    ' Kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta. Skala logarytmiczna względem widoku: kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach (np. od ok. 1 do ok. 70 mln USD na BTC).',
-    ' Columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty. A logarithmic, view-relative scale: colour runs from the 75th to the 99.5th percentile of bucket notional in the visible columns (e.g. from about USD 1M to about 70M on BTC).'
+    ' Klastry: 3 największe przedziały około 0,25% ceny z każdej strony, od 1 mln USD. Historia (heatmapa, opcja w ustawieniach wykresu): kolumny co 5 min z map skanera (7 dni), najnowsza z bieżącej mapy; przerwa ponad 15 min zostaje pusta; skala logarytmiczna względem widoku, kolor od 75. do 99,5. percentyla nominału kubełków w widocznych kolumnach (np. od ok. 1 do ok. 70 mln USD na BTC).',
+    ' Clusters: the 3 largest bins of about 0.25% of the price on each side, from USD 1M. History (heatmap, an option in chart settings): columns every 5 min from scanner maps (7 days), the newest from the current map; a gap over 15 min stays empty; a logarithmic, view-relative scale, colour from the 75th to the 99.5th percentile of bucket notional in the visible columns (e.g. from about USD 1M to about 70M on BTC).'
   ),
   showLots: tr(
     ' Koniec linii z taśmy w oknie zniknięcia (~12 s między migawkami): kropka — zjedzone (obrót agresorów przez poziom ≥ 50% jego wartości), przerywana — zdjęte bez transakcji, × — zdjęte do 0,1% od najlepszej ceny.',
@@ -197,11 +192,11 @@ export const LIVE_NOTE: Record<string, string> = {
 };
 
 /** Warstwy z migawek skanera (plik z `asOf`): po 2 min wiek zamiast LIVE. */
-const SCANNER = new Set(['showLiq', 'showLiqHeat', 'showWhales']);
+const SCANNER = new Set(['showLiq', 'showWhales']);
 /** Plakietka „—” warstwy, której danych rynek nie ma (`marketCaps`); null — rynek ma te dane. */
 function missingOn(key: string, coin: string): LayerBadge | null {
   const caps = capsOf(coin);
-  if ((key === 'showLiq' || key === 'showLiqHeat') && !caps.liqMap) return { tone: 'neutral', text: NO_LIQMAP_BADGE, hint: noLiqMapWhyOf(coin) };
+  if (key === 'showLiq' && !caps.liqMap) return { tone: 'neutral', text: NO_LIQMAP_BADGE, hint: noLiqMapWhyOf(coin) };
   if (key === 'cone' && !caps.forecasts) return { tone: 'neutral', text: NO_FORECASTS_BADGE, hint: noScannerWhyOf(coin) };
   if (key === 'showBlogMap' && !caps.blog) return { tone: 'neutral', text: BTC_ONLY_BADGE, hint: BLOG_ONLY_WHY };
   if (key === 'outcomes' && !caps.outcomes) return { tone: 'neutral', text: BTC_ONLY_BADGE, hint: OUTCOMES_ONLY_WHY };
@@ -316,8 +311,7 @@ const LAYER_LABEL: Record<keyof typeof LAYERS_OFF, string> = {
   showBlogMap: tr('Mapa z bloga', 'Blog map'),
   showSessions: tr('Sesje', 'Sessions'),
   showIb: 'IB',
-  showLiq: tr('Klastry likw.', 'Liq. clusters'),
-  showLiqHeat: tr('Heatmapa likw.', 'Liq. heatmap'),
+  showLiq: tr('Likwidacje', 'Liquidations'),
   showWhales: tr('Wieloryby', 'Whales'),
   showZones: tr('Strefy', 'Zones'),
   showAuctions: tr('Niedok. aukcje', 'Unfinished auctions'),

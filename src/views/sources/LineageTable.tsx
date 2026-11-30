@@ -96,8 +96,8 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         kinds: ['LIVE', 'MODEL'],
         refresh: tr('na żywo (świece) · mapa likwidacji co minutę', 'live (candles) · liquidation map every minute'),
         caveat: tr(
-          'Rozkład wolumenu świecy bez taśmy jest przybliżeniem (MODEL). Klastry likwidacji to bieżący stan mapy, nie historia; mapa nieaktualna wg reguł panelu likwidacji jest ukryta.',
-          'The volume distribution of a candle without tape is an approximation (MODEL). Liquidation clusters are the current state of the map, not history; a map that is stale under the liquidation panel rules is hidden.'
+          'Rozkład wolumenu świecy bez taśmy jest przybliżeniem (MODEL). Klastry likwidacji to bieżący stan mapy; jej historię ta sama warstwa (Likwidacje) rysuje jako heatmapę (wiersz niżej). Mapa nieaktualna wg reguł panelu likwidacji jest ukryta.',
+          'The volume distribution of a candle without tape is an approximation (MODEL). Liquidation clusters are the current state of the map; the same layer (Liquidations) draws its history as a heatmap (next row). A map that is stale under the liquidation panel rules is hidden.'
         ),
       },
       {
@@ -118,7 +118,7 @@ export const GROUPS: { title: string; rows: Row[] }[] = [
         ),
       },
       {
-        metric: tr('Heatmapa likwidacji w czasie (W sesji)', 'Liquidation heatmap over time (In session)'),
+        metric: tr('Likwidacje: historia w czasie, heatmapa (W sesji)', 'Liquidations: history over time, heatmap (In session)'),
         source: tr(
           'Mapy likwidacji skanera HyperQuant (pozycje kont odczytane z Hyperliquid clearinghouseState): migawka co 5 min w gałęzi historii repo danych, najnowsza kolumna z bieżącej mapy',
           'HyperQuant scanner liquidation maps (account positions read from Hyperliquid clearinghouseState): a snapshot every 5 min in the history branch of the data repository, the newest column from the current map'
