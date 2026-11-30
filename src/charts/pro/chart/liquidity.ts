@@ -13,7 +13,7 @@ import type {
 import { fmtVol } from '../../orderflow/footprint';
 import { buildHeatLut } from '../../orderflow/heatColor';
 import { fmtCompact } from '../../../ui/format';
-import { type BookFrame, type BookHistory, type LargeLot, largeLots, lotThreshold } from '../core/book';
+import { type BookFrame, type BookHistory, type LargeLot, type LotEnd, largeLots, lotEnd, lotThreshold } from '../core/book';
 import { Burst, DEFAULT_THRESHOLD_USD, OrderClass, Wall, bursts, classify } from '../core/clashes';
 import { RANK_WINDOW_MS, type ClashSelection, selectClashes, thresholdAt } from './clashSelect';
 import { BUBBLES_BARS, selectBubbles } from './bubbleSelect';
@@ -57,7 +57,13 @@ export interface LiquiditySource {
   history?: () => number;
   /** Skala progów w USD rynku wobec BTC (`usdScale`); brak = 1 (BTC). */
   usdScale?: () => number;
+  /** Transakcje taśmy z [from, to) (`Tape.forEach`): wynik końca dużych zleceń (zjedzone czy zdjęte); brak — wynik nieznany. */
+  trades?: (from: number, to: number, fn: (t: number, px: number, sz: number, side: 1 | -1) => void) => void;
 }
+
+/** Liczby dużych zleceń w widoku według wyniku końca (`lotEnd`); `open` — trwające albo jeszcze bez wyniku. */
+export type LotStats = Record<LotEnd | 'open', number>;
+const NO_TRADES = () => undefined;
 
 /**
  * Okno porównania reguły przyczynowej przed widokiem (ms): 20 świec dla bąbli, z seriami i ścianami co najmniej
@@ -164,6 +170,8 @@ const K = {
   ice: PRO.ice,
   lotBid: PRO.buyInk,
   lotAsk: PRO.sellInk,
+  /** Koniec „zdjęte przy cenie” (×): kolor ostrzeżenia, inny niż strony arkusza. */
+  lotPulledNear: PRO.warn,
 };
 
 interface Bubble {
@@ -210,6 +218,8 @@ interface WallMark extends ValueLabel {
 /** Duże zlecenie w arkuszu: linia od pojawienia się do zniknięcia (do teraz, gdy nadal jest). */
 interface LotMark extends ValueLabel {
   open: boolean;
+  /** Jak się skończyło (null — trwa albo jeszcze nie wiadomo): przerywana linia — zdjęte, ×  — zdjęte przy cenie, kropka — zjedzone. */
+  end: LotEnd | null;
 }
 
 /** Poziom arkusza w drabinie (px CSS panelu): górna krawędź, wysokość, długość słupka. */
@@ -264,6 +274,8 @@ export class LiquidityLayer implements ISeriesPrimitive<Time> {
   private walls: WallMark[] = [];
   private lots: LotMark[] = [];
   private lotCache: { key: string; lots: LargeLot[] } = { key: '', lots: [] };
+  /** Duże zlecenia w widoku według wyniku końca (ostatnia scena; opis warstwy „Duże zlecenia”). */
+  private lotCounts: LotStats | null = null;
   private dom: DomRow[] = [];
   /** Drabina DOM przy prawej krawędzi (na telefonie jest osobną kartą). */
   private domOn = true;
@@ -368,6 +380,11 @@ export class LiquidityLayer implements ISeriesPrimitive<Time> {
     if (next === this.contrast) return;
     this.contrast = next;
     this.requestUpdate?.();
+  }
+
+  /** Duże zlecenia w widoku według wyniku końca z ostatniej sceny; null — warstwa wyłączona albo bez sceny. */
+  lotStats(): LotStats | null {
+    return this.toggles.showLots ? this.lotCounts : null;
   }
 
   /** Gęstość etykiet: najwięcej podpisów w widoku (pozostałe po najechaniu). */
@@ -695,10 +712,13 @@ export class LiquidityLayer implements ISeriesPrimitive<Time> {
     }
     const W = this.chart?.paneSize(0).width ?? 0;
     const out: LotMark[] = [];
+    const stats: LotStats = { eaten: 0, pulledNear: 0, pulled: 0, unclear: 0, far: 0, open: 0 };
     for (const l of this.lotCache.lots) {
       const x0 = this.x(l.from, g);
       const x1 = this.x(l.open ? this.now : l.to, g);
       if (x1 < 0 || x0 > W) continue;
+      const end = lotEnd(l, near.step, this.src.trades ?? NO_TRADES, this.src.covers);
+      stats[end ?? 'open']++;
       out.push({
         x0,
         x1: Math.max(x0 + LOT_MIN_W_PX, x1),
@@ -709,8 +729,10 @@ export class LiquidityLayer implements ISeriesPrimitive<Time> {
         ink: l.bid ? K.lotBid : K.lotAsk,
         rank: 1,
         open: l.open,
+        end,
       });
     }
+    this.lotCounts = stats;
     return out.length > LOT_MAX ? out.sort((p, q) => q.usd - p.usd).slice(0, LOT_MAX) : out;
   }
 
@@ -894,7 +916,32 @@ function drawLots(ctx: CanvasRenderingContext2D, list: readonly LotMark[], hr: n
     ctx.globalAlpha = l.open ? 1 : 0.55;
     ctx.fillStyle = l.bid ? K.lotBid : K.lotAsk;
     const x0 = Math.round(l.x0 * hr);
-    ctx.fillRect(x0, Math.round(l.y * vr - h / 2), Math.round(l.x1 * hr) - x0, h);
+    const x1 = Math.round(l.x1 * hr);
+    const y = Math.round(l.y * vr - h / 2);
+    if (l.end === 'pulled' || l.end === 'pulledNear') {
+      // Zdjęte bez transakcji: linia przerywana
+      const dash = Math.round(4 * hr);
+      for (let x = x0; x < x1; x += 2 * dash) ctx.fillRect(x, y, Math.min(dash, x1 - x), h);
+    } else ctx.fillRect(x0, y, x1 - x0, h);
+    ctx.globalAlpha = 1;
+    const r = Math.round(3 * vr);
+    const cy = y + h / 2;
+    if (l.end === 'eaten') {
+      // Zjedzone: pełna kropka na końcu
+      ctx.beginPath();
+      ctx.arc(x1, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (l.end === 'pulledNear') {
+      // Zdjęte przy cenie: ×
+      ctx.strokeStyle = K.lotPulledNear;
+      ctx.lineWidth = Math.max(1, Math.round(1.5 * hr));
+      ctx.beginPath();
+      ctx.moveTo(x1 - r, cy - r);
+      ctx.lineTo(x1 + r, cy + r);
+      ctx.moveTo(x1 + r, cy - r);
+      ctx.lineTo(x1 - r, cy + r);
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
 }

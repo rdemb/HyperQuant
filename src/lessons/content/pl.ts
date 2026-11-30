@@ -636,7 +636,7 @@ export const pl: LessonsContent = {
         read: ['Kaskada likwidacji to sprzedaż (albo kupno) przymusowa, a nie decyzja kogoś, kto wie więcej.', 'Duży klaster blisko ceny to paliwo: dojście do niego może przyspieszyć ruch.'],
         traps: ['Klaster to szacunek z publicznych pozycji, a nie pewność; pozycje się zmieniają.', 'Koniec kaskady trudno trafić w czasie rzeczywistym.'],
         combine: ['Z poziomami dnia: stopy i likwidacje często leżą tuż za PDH i PDL.', 'Z open interest: kaskada to gwałtowny spadek OI.'],
-        where: 'Wskaźniki → Klastry likwidacji; Przed sesją → mapa i taśma likwidacji',
+        where: 'Wskaźniki → Likwidacje (klastry i historia w czasie); Przed sesją → mapa i taśma likwidacji',
         station: 'fuel', // klastry likwidacji
         figure: { slice: '2026-10-24-cascade', layers: { liq: true, levels: true, vwap: true }, at: '2026-10-24T17:30Z', caption: 'Sobota 24.10: przebicie PDL 80 500 i dwie fale likwidacji longów, razem około 45 mln USD.' },
       },

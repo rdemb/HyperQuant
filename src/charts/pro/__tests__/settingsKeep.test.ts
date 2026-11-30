@@ -86,6 +86,21 @@ describe('zapis ustawień wykresu po zmianie paska', () => {
   });
 });
 
+describe('Likwidacje: klastry i heatmapa w jednej warstwie', () => {
+  it('włączona dawna warstwa heatmapy (showLiqHeat) przenosi się na Likwidacje, a jej pole znika z zapisu', () => {
+    const read = parseSettings({ ...SAVED, showLiq: false, showLiqHeat: true });
+    expect(read.showLiq).toBe(true);
+    expect(JSON.parse(settingsJson(read))).not.toHaveProperty('showLiqHeat');
+    expect(parseSettings({ ...SAVED, showLiq: false, showLiqHeat: false }).showLiq).toBe(false);
+  });
+
+  it('historia w czasie domyślnie włączona; w zapisie tylko jej wyłączenie (false), inna wartość — pole pominięte', () => {
+    expect('liqHistory' in parseSettings(SAVED)).toBe(false);
+    expect(parseSettings({ ...SAVED, liqHistory: false }).liqHistory).toBe(false);
+    expect('liqHistory' in parseSettings({ ...SAVED, liqHistory: true })).toBe(false);
+  });
+});
+
 describe('tryb „Historia” stref nierównowagi w zapisie', () => {
   it('tylko wartość true; bez zapisu albo z błędną wartością pole nie powstaje', () => {
     expect(parseSettings({ ...SAVED, zonesHistory: true }).zonesHistory).toBe(true);

@@ -36,7 +36,7 @@ import { requestHistory } from '../store/serverHistory';
 import { DrawingLayer } from '../draw/layer';
 import { DrawingTools } from '../draw/tools';
 import { FootprintOptions, FootprintPoint, FootprintSeries } from './footprintSeries';
-import { LiquidityLayer, LiquidityPick, LiquiditySource, liquidityLookbackMs, tapeCovered } from './liquidity';
+import { LiquidityLayer, LiquidityPick, LiquiditySource, type LotStats, liquidityLookbackMs, tapeCovered } from './liquidity';
 import { LiqHeatLayer } from './liqHeatLayer';
 import { liqHeatOf } from '../store/liqHeat';
 import type { LiqMap } from '../../../utils/liqMap';
@@ -131,6 +131,8 @@ const FLOW_FORMAT: PriceFormat = { type: 'custom', minMove: 0.0001, formatter: f
 
 const VOLUME_FORMAT: PriceFormat = { type: 'custom', minMove: 0.0001, formatter: (v: number) => fmtVol(v) };
 
+/** Historia warstwy Likwidacje (heatmapa w czasie): przy włączonej warstwie, chyba że wyłączona w ustawieniach. */
+const liqHeatOn = (s: ChartSettings) => s.showLiq && s.liqHistory !== false;
 const liqToggles = (s: ChartSettings) => ({ showHeatmap: s.showHeatmap, showBubbles: s.showBubbles, showClashes: s.showClashes, showLots: s.showLots });
 
 
@@ -490,6 +492,8 @@ export class ProChartController {
       version: () => store.version,
       history: () => store.historyVersion,
       usdScale: () => usdScaleOf(store.coin),
+      // Taśma transakcji: czy duże zlecenie zjedzono, czy zdjęto (`lotEnd`)
+      trades: (from, to, fn) => store.tape.forEach(from, to, fn),
     };
     this.chart = createChart(container, chartOptions());
     this.applyTimeFormat();
@@ -692,9 +696,9 @@ export class ProChartController {
     if (prev.showBubbles !== s.showBubbles || prev.showClashes !== s.showClashes) this.onRange(this.chart.timeScale().getVisibleLogicalRange());
     this.liquidity.setLabelLimit(densityLimit(s.labelDensity, this.phone));
     this.liquidity.setContrast(s.heatContrast);
-    this.liqHeat.setOn(s.showLiqHeat === true);
+    this.liqHeat.setOn(liqHeatOn(s));
     this.liqHeat.setContrast(s.heatContrast);
-    if (s.showLiqHeat && !prev.showLiqHeat) {
+    if (liqHeatOn(s) && !liqHeatOn(prev)) {
       this.liqHeatAt = Number.NEGATIVE_INFINITY;
       this.onRange(this.chart.timeScale().getVisibleLogicalRange());
     }
@@ -1111,7 +1115,7 @@ export class ProChartController {
   /** Bieżąca mapa rynku jako najnowsza kolumna heatmapy likwidacji (null — mapa nieaktualna, inny rynek albo powtórka). */
   setLiqLive(m: LiqMap | null): void {
     liqHeatOf(this.store)?.setLive(m);
-    if (this.settings.showLiqHeat) this.schedule();
+    if (liqHeatOn(this.settings)) this.schedule();
   }
 
   /**
@@ -1120,12 +1124,12 @@ export class ProChartController {
    */
   private syncLiqHeat(bars: readonly ProBar[], ms: number, now: number): void {
     this.pullLiqHeat(now);
-    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
     this.liqHeat.setData(bars, ms, now, h ? h.columns() : [], h?.version ?? -1);
   }
 
   private pullLiqHeat(now: number): void {
-    const h = this.settings.showLiqHeat ? liqHeatOf(this.store) : null;
+    const h = liqHeatOn(this.settings) ? liqHeatOf(this.store) : null;
     if (!h || !Number.isFinite(this.liqHeatFrom) || now - this.liqHeatAt < 30_000) return;
     this.liqHeatAt = now;
     void h.ensure(this.liqHeatFrom);
@@ -1296,6 +1300,11 @@ export class ProChartController {
    * Źródło warstwy „Profile okresów” do plakietki w legendzie: wartość ostatniego zamkniętego okresu (z taśmy LIVE, ze świec
    * MODEL) i interwał świec wykresu, gdy na ekranie są okresy z profilu świec wykresu (poza zasięgiem jednego źródła).
    */
+  /** Duże zlecenia w widoku według wyniku końca (opis warstwy „Duże zlecenia”); null — warstwa wyłączona. */
+  lotStats(): LotStats | null {
+    return this.liquidity.lotStats();
+  }
+
   periodValue(): PeriodSource {
     return { last: this.overlay.periodValue, fallbackMs: this.overlay.periodFallback ? this.series.interval.ms : null };
   }

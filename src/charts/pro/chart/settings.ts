@@ -69,8 +69,11 @@ export interface ChartSettings {
   showSessions: boolean;
   showIb: boolean;
   showLiq: boolean;
-  /** Heatmapa likwidacji w czasie: migawki map skanera co 5 min (7 dni) i bieżąca mapa, z pokryciem i wiekiem kolumn. */
-  showLiqHeat?: boolean;
+  /**
+   * Warstwa „Likwidacje” (`showLiq`): bez historii w czasie — same klastry bieżącej mapy. Domyślnie z historią (heatmapa
+   * z migawek mapy skanera co 5 min, 7 dni); pole w zapisie tylko po wyłączeniu historii.
+   */
+  liqHistory?: false;
   /** Pozycje i duże zlecenia oczekujące największych kont (plik skanera, bez adresów). */
   showWhales: boolean;
   /** Strefy nierównowagi i niedokończone aukcje z footprintu. */
@@ -262,7 +265,8 @@ export function parseSettings(raw: unknown, d: ChartSettings = DEFAULT_SETTINGS)
     showBlogMap: bool(r.showBlogMap, d.showBlogMap),
     showSessions: bool(r.showSessions, d.showSessions),
     showIb: bool(r.showIb, d.showIb),
-    showLiq: bool(r.showLiq, d.showLiq),
+    // Heatmapa likwidacji była osobną warstwą (`showLiqHeat`, 29.11.2026): włączona przenosi się na warstwę Likwidacje
+    showLiq: bool(r.showLiq, d.showLiq) || r.showLiqHeat === true,
     showWhales: bool(r.showWhales, d.showWhales),
     showZones: bool(r.showZones, d.showZones),
     showAuctions: bool(r.showAuctions, d.showAuctions),
@@ -282,8 +286,7 @@ export function parseSettings(raw: unknown, d: ChartSettings = DEFAULT_SETTINGS)
     ...(parseDensity(r.labelDensity) !== undefined ? { labelDensity: parseDensity(r.labelDensity) } : d.labelDensity !== undefined ? { labelDensity: d.labelDensity } : {}),
     ...(isHeatContrast(r.heatContrast) ? { heatContrast: r.heatContrast } : d.heatContrast !== undefined ? { heatContrast: d.heatContrast } : {}),
     ...(r.zonesHistory === true ? { zonesHistory: true as const } : {}),
-    // Warstwa dodana 29.11.2026: pole w zapisie dopiero po zmianie przez użytkownika
-    ...(typeof r.showLiqHeat === 'boolean' ? { showLiqHeat: r.showLiqHeat } : d.showLiqHeat !== undefined ? { showLiqHeat: d.showLiqHeat } : {}),
+    ...(r.liqHistory === false ? { liqHistory: false as const } : {}),
     ...(typeof r.stateOpen === 'boolean' ? { stateOpen: r.stateOpen } : d.stateOpen !== undefined ? { stateOpen: d.stateOpen } : {}),
   };
 }

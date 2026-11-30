@@ -26,7 +26,7 @@ import { DomLadder, PickCard, TapePanel, compact } from './chart/FlowPanels';
 import { Hip3PublicFlow, type Hip3FlowTab } from '../../views/flow/Hip3PublicFlow';
 import { isHip3DeskFlow } from '../../views/flow/hip3Flow';
 import { HoverSignal, Legend } from './chart/Legend';
-import { LOT_FLOOR, type LiquidityPick } from './chart/liquidity';
+import { LOT_FLOOR, type LiquidityPick, type LotStats } from './chart/liquidity';
 import { type FrameQuality, IMAGE_FAILED, brandedScreenshot, downloadCanvas, fileStamp } from './chart/screenshot';
 import { defaultFrameTitle, mapQuality, tapeQuality } from './chart/frame';
 import type { FrameSource } from './chart/FrameDialog';
@@ -884,8 +884,6 @@ export const ProChart: React.FC<{
         intervalMs: iv.ms,
         scan: {
           showLiq: liqScan(liq),
-          // Heatmapa: wiek bieżącej mapy (najnowsza kolumna); historia ma swoje kolumny z czasem
-          showLiqHeat: liqScan(liq),
           showWhales: whalesScan(whales, store.coin, whalePub.configured),
           showBlogMap: blogMapScan(blogMaps, pickMap(blogMaps.maps, store.serverNow(), settings.blogMapId)),
         },
@@ -1400,7 +1398,7 @@ export const ProChart: React.FC<{
                 <Suspense fallback={null}>
                 <IndicatorsDialog
                   s={settings}
-                  layers={flowLayers(settings, iv.ms, liq, whales, bigUsd)}
+                  layers={flowLayers(settings, iv.ms, liq, whales, bigUsd, ctrlRef.current?.lotStats() ?? null)}
                   panes={narrow ? [] : PANE_ITEMS}
                   panesTab={<PanesTab s={settings} grid4={layout === 4} narrow={narrow} onChange={update} />}
                   section={indicatorsSection}
@@ -1856,6 +1854,13 @@ const SettingsMenu: React.FC<{
     </Group>
     <Group title={tr('Nad wykresem', 'Above the chart')}>
       <Check label={tr('Stan rynku (zdanie z faktów)', 'Market state (a sentence of facts)')} checked={s.showState} onChange={(v) => onChange({ showState: v })} />
+      {s.showLiq && (
+        <Check
+          label={tr('Likwidacje: historia w czasie (heatmapa)', 'Liquidations: history over time (heatmap)')}
+          checked={s.liqHistory !== false}
+          onChange={(v) => onChange({ liqHistory: v ? undefined : false })}
+        />
+      )}
       {(s.showZones || s.showAuctions) && (
         <Check
           label={tr('Strefy i aukcje: Historia (wszystkie obrysami)', 'Zones and auctions: History (all as outlines)')}
@@ -1944,6 +1949,16 @@ function liqHint(liq: LiqMapState): string {
   }
 }
 
+/** Wyniki końca dużych zleceń w widoku do opisu warstwy; bez warstwy albo bez zakończonych — pusto. */
+function lotStatsText(s: LotStats | null, lang: 'pl' | 'en'): string {
+  if (!s) return '';
+  const ended = s.eaten + s.pulled + s.pulledNear + s.unclear;
+  if (ended === 0) return '';
+  return lang === 'pl'
+    ? ` · w widoku: ${ended} zakończonych w zasięgu arkusza — zjedzone ${s.eaten}, zdjęte ${s.pulled + s.pulledNear} (przy cenie ${s.pulledNear}), niejednoznaczne ${s.unclear}`
+    : ` · in view: ${ended} ended within the book's range — eaten ${s.eaten}, pulled ${s.pulled + s.pulledNear} (near the price ${s.pulledNear}), unclear ${s.unclear}`;
+}
+
 function whaleHint(w: WhaleLayer | null, coin: string): string {
   const m = w?.markets[coin];
   if (!w || !m) return tr('Skaner nie publikuje teraz warstwy wielorybów — linie ukryte', 'The scanner is not publishing the whale layer right now — lines hidden');
@@ -1954,7 +1969,7 @@ function whaleHint(w: WhaleLayer | null, coin: string): string {
 }
 
 /** Warstwy orderflow na wykresie ceny (sekcja „Orderflow” okna wskaźników): opis z progami i powód, gdy nie działają. */
-function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whales: WhaleLayer | null, bigUsd: number): ToggleItem[] {
+function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whales: WhaleLayer | null, bigUsd: number, lots: LotStats | null): ToggleItem[] {
   const big = `${compact(bigUsd)} USD${s.bigTradeUsd === 0 ? tr(' (próg automatyczny)', ' (automatic threshold)') : ''}`;
   // Bąble: próg ręczny z ustawień albo reguła przyczynowa (wśród największych z poprzednich 20 świec w chwili wykonania)
   const bubbleFrom =
@@ -1999,8 +2014,8 @@ function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whal
       key: 'showLots',
       label: tr('Duże zlecenia w arkuszu', 'Large orders in the book'),
       hint: tr(
-        `Poziom arkusza, na którym średnie zlecenie jest w 1% największych z ostatnich 30 min tego rynku (co najmniej ${compact(bigUsd * LOT_FLOOR)} USD): linia przez czas, gdy jest w arkuszu (przygaszona po zniknięciu); po 30 s w arkuszu podpis „liczba zleceń × średnia wartość” — od otwarcia strony, a z zapisem serwera z ostatniej doby`,
-        `A book level where the average order is in the top 1% of this market's last 30 min (at least ${compact(bigUsd * LOT_FLOOR)} USD): a line for as long as it rests in the book (dimmed after it disappears); after 30 s in the book a label “order count × average value” — since the page opened, plus the server's recording of the last day`
+        `Poziom arkusza, na którym średnie zlecenie jest w 1% największych z ostatnich 30 min tego rynku (co najmniej ${compact(bigUsd * LOT_FLOOR)} USD): linia przez czas, gdy jest w arkuszu (przygaszona po zniknięciu); po 30 s w arkuszu podpis „liczba zleceń × średnia wartość” — od otwarcia strony, a z zapisem serwera z ostatniej doby. Koniec linii z taśmy: kropka — zjedzone (agresorzy przehandlowali przez poziom co najmniej połowę jego wartości), linia przerywana — zdjęte bez transakcji, × — zdjęte przy cenie (do 0,1% od najlepszej ceny)${lotStatsText(lots, 'pl')}`,
+        `A book level where the average order is in the top 1% of this market's last 30 min (at least ${compact(bigUsd * LOT_FLOOR)} USD): a line for as long as it rests in the book (dimmed after it disappears); after 30 s in the book a label “order count × average value” — since the page opened, plus the server's recording of the last day. Line ends from the tape: a dot — eaten (aggressors traded through at least half of the level's value), a dashed line — pulled with no trades, × — pulled near the price (within 0.1% of the best price)${lotStatsText(lots, 'en')}`
       ),
       swatch: 'bg-gradient-to-r from-of-buy-ink to-of-sell-ink',
     },
@@ -2127,21 +2142,14 @@ function flowLayers(s: ChartSettings, intervalMs: number, liq: LiqMapState, whal
     },
     {
       key: 'showLiq',
-      label: tr('Klastry likwidacji', 'Liquidation clusters'),
-      hint: liqHint(liq),
+      label: tr('Likwidacje', 'Liquidations'),
+      hint: `${liqHint(liq)} · ${tr(
+        'Ceny likwidacji pozycji odczytanych z Hyperliquid (mapa skanera, nie szacunek): etykiety 3 największych klastrów z każdej strony, a pod świecami historia w czasie — kolumna co 5 min (do 7 dni, od 29.11.2026), longi w kolorze sprzedaży, shorty w kolorze kupna, jaśniej = większy nominał; bez mapy rynku kolumny nie ma. Historię wyłączysz w ustawieniach wykresu',
+        'Liquidation prices of positions read from Hyperliquid (the scanner map, not an estimate): labels on the 3 largest clusters on each side, and under the candles the history over time — a column every 5 min (up to 7 days, since 29 Nov 2026), longs in the sell colour, shorts in the buy colour, brighter = larger notional; no column without a market map. Turn the history off in chart settings'
+      )}`,
       swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
       off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
-    },
-    {
-      key: 'showLiqHeat',
-      label: tr('Heatmapa likwidacji', 'Liquidation heatmap'),
-      hint: tr(
-        'Gdzie w czasie leżały ceny likwidacji pozycji odczytanych z Hyperliquid: kolumna co 5 min z mapy skanera (do 7 dni wstecz, historia od 29.11.2026), najnowsza z bieżącej mapy. Longi w kolorze sprzedaży, shorty w kolorze kupna, jaśniej = większy nominał. Mapa obejmuje tylko odczytane konta (pokrycie przy klastrach), a kolumny nie ma, gdy mapa rynku nie przeszła progów pokrycia i świeżości',
-        'Where liquidation prices of positions read from Hyperliquid sat over time: a column every 5 min from the scanner map (up to 7 days back, history since 29 Nov 2026), the newest from the current map. Longs in the sell colour, shorts in the buy colour, brighter = larger notional. The map covers only the accounts read (coverage shown with the clusters), and there is no column when the market map did not pass the coverage and freshness thresholds'
-      ),
-      swatch: 'bg-gradient-to-r from-of-sell to-of-buy',
-      off: capsOf(s.coin).liqMap ? undefined : noLiqMapWhyOf(s.coin),
-      aliases: 'liquidation heatmap liq heatmap',
+      aliases: 'liquidation heatmap liquidation clusters klastry likwidacji heatmapa likwidacji',
     },
     {
       key: 'showWhales',
