@@ -264,6 +264,45 @@ async function main(argv) {
   const n = await buildBlog({ outDir: path.join(ROOT, 'dist'), site: await siteFromPackage(), drafts: argv.includes('--drafts'), intake, main: mainHead(), results, news, productBlog: true });
   // Okno „Co nowego” w aplikacji (src/shell/Efekty.tsx): najnowsze zmiany z tego samego CHANGELOG
   await writeFile(path.join(ROOT, 'dist', 'whats-new.json'), JSON.stringify(whatsNewFeed(news.changelog)));
+  // Pauza dotyczy tylko publikacji tej instancji. Aby wznowić działanie, usuń ten blok i wdróż ponownie.
+  if (process.env.GITHUB_REPOSITORY === 'rdemb/HyperQuant' && process.env.GITHUB_WORKFLOW === 'Deploy static content to Pages') {
+    const notice = `<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c0d0f">
+  <title>HyperQuant jest wyłączony do odwołania</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+      background: radial-gradient(ellipse at 32% 0%, #1b2022, #0c0d0f 68%); color: #edeef0; font: 1rem/1.55 system-ui,sans-serif }
+    main { width: min(41rem, 100%); padding: clamp(1.25rem,5vw,3rem) }
+    header { display: flex; align-items: center; gap: .75rem; font-size: 1.25rem; font-weight: 650; letter-spacing: -.03em }
+    h1 { margin: 2.3rem 0 1.2rem; font-size: clamp(1.8rem,6.6vw,3.55rem); letter-spacing: -.045em; line-height: 1.1; text-wrap: balance }
+    p { max-width: 32rem; margin: .6rem 0; color: #c2c6cd; font-size: 1.08rem }
+    footer { border-top: 1px solid #373b41; padding-top: 1.2rem; margin-top: 2rem; color: #adb3bd }
+    strong { color: #cfea5b; font-weight: 650 }
+  </style>
+</head>
+<body>
+  <main>
+    <header><img src="/favicon.svg" width="44" height="44" alt="">HyperQuant</header>
+    <h1>HyperQuant jest wyłączony <strong>do odwołania.</strong></h1>
+    <p>Skaner nie aktualizuje danych. Alarmy cenowe i powiadomienia są wstrzymane.</p>
+    <p>Nie ustaliliśmy jeszcze daty powrotu.</p>
+    <footer lang="en">HyperQuant is offline until further notice. Scanner updates, price alerts and notifications are paused.</footer>
+  </main>
+</body>
+</html>
+`;
+    for (const entry of ['index.html', 'stanowisko/index.html', 'nowy/index.html']) {
+      const file = path.join(ROOT, 'dist', entry);
+      if (existsSync(file)) await writeFile(file, notice);
+    }
+    console.log('HyperQuant: komunikat o przerwie na stronie i w terminalu');
+  }
   const got = ['summary', 'verify', 'lab'].filter((k) => results[k]);
   console.log(`Blog: ${n} wpisów → dist/blog; wyniki prognoz z plików: ${got.join(', ') || 'brak (strona z „—”)'}; co nowego: ${news.tags.length} tagów wersji`);
 }
